@@ -1,0 +1,3115 @@
+---
+title: "Quenching Galáctico y la Bimodalidad en la Población de Galaxias utilizando la simulación IllustrisTNG"
+subtitle: "Un análisis de los mecanismos de quenching en la simulación illustris100 utilizando machinelearning."
+author: "Eusebio Acosta Viramontes"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    theme: litera
+    css: styles.css
+    code-fold: true    
+    code-tools: true
+    smooth-scroll: true
+    anchor-sections: true
+execute:
+    enabeled: false
+---
+
+### 0. Contexto previo al estudio 
+
+#### ¿Cuál es el problema del Quenching?
+
+El problema del quenching galáctico se centra en identificar los mecanismos físicos fundamentales y las escalas de tiempo responsables de la cesación de la formación estelar en las galaxias.
+
+En esencia, el problema radica en que:
+
+- Las galaxias dejan de formar estrellas de manera eficiente, migrando de la **"secuencia azul" (activas)** a la **"secuencia roja" (pasivas)**.
+- Se observa una fuerte correlación entre el quenching y propiedades como **la masa galáctica, la morfología y el entorno**.
+- Sin embargo, establecer la causalidad detrás de estas correlaciones es el desafío central. ¿Qué proceso físico es primario y suficiente para apagar una galaxia?
+
+Los mecanismos propuestos (retroalimentación de AGN, estrangulamiento, eyección de gas, etc.) deben explicar no solo el cese de la formación estelar, sino también su permanencia, evitando que el gas frío se reconduzca y reactive el proceso.
+
+![Galaxia con quenching](im0.jpg)
+
+#### ¿Qué es la IllustrisTNG?
+
+![Estructuras de materia oscura en la simulación IllustrisTNG](im1.jpg)
+
+**IllustrisTNG (The Next Generation)** es un conjunto de sofisticadas simulaciones cosmológicas de formación de estructuras en el universo. Es el sucesor del proyecto Illustris original y representa uno de los esfuerzos computacionales más ambiciosos y exitosos en el campo de la **cosmología y la astrofísica**.
+
+En esencia, es un **"universo virtual"** generado por un superordenador, que parte de las condiciones iniciales del universo temprano (aprox. 300,000 años después del Big Bang) y evoluciona hasta el presente, siguiendo las leyes de la física (hidrodinámica) para simular cómo se forman las **galaxias**, los **cúmulos de galaxias**, los **filamentos de la red cósmica** y los **vacíos**.
+
+El objetivo principal es entender cómo las galaxias, con toda su diversidad (elípticas, espirales, rojas, azules, etc.), emergen de la materia oscura y el gas primordial, y **qué procesos físicos gobiernan su evolución**. La simulación se corrió en el **Instituto Maxplanck de Astrofísica** en Alemania (con colaboraciones con otros centros internacionales como el **MIT**) y se muestra en tres volúmenes principales en megapársecs:
+
+- 50 Mpc
+- 100 Mpc
+- 300 Mpc
+
+![Instituto Max Planck de Astrofísica](mpa-logo.svg)
+
+IllustrisTNG es un modelo astrofísico que incluye una multitud de procesos físicos, muchos de ellos cruciales para estudiar el quenching:
+
+- **Gravedad y Materia Oscura**: La columna vertebral de la simulación. Calcula la evolución de la materia oscura, que forma los "halos" donde se asientan las galaxias.
+- **Hidrodinámica del Gas**: Sigue la evolución del gas bariónico (el que forma las estrellas y los planetas) usando un método llamado "Magnetohidrodinámica de Malla Movediza" (Arepo). Esto incluye:
+
+  - **Enfriamiento del gas por radiación**.
+  - **Calentamiento por supernovas y agujeros negros**.
+  - **Formación Estelar**: Convierte el gas denso y frío en "partículas de estrellas" siguiendo ciertas reglas físicas.
+  - **Evolución Química**: Rastrea la producción y dispersión de elementos metálicos (más pesados que el helio) desde las supernovas y las estrellas AGB, lo que afecta al enfriamiento del gas y a la formación de nuevas estrellas.
+  - **Agujeros Negros Supermasivos (SMBH) y Retroalimentación (Feedback)**: Este es el punto clave para el quenching. IllustrisTNG modela el crecimiento de los SMBH en los centros galácticos y, lo más importante, su retroalimentación en dos modos:
+
+    - **Modo de Acreción de Cúmulo (Radio)**: En halos masivos, el SMBH inyecta energía en forma de burbujas o ondas de choque, calentando el gas circundante y impidiendo que se enfríe y forme estrellas. Este es el mecanismo principal de quenching para las galaxias masivas en TNG.
+    - **Modo de Acreción de Estrellas (Cuásar)**: En halos menos masivos, la retroalimentación es más parecida a vientos impulsados por la acreción.
+
+- **Campos Magnéticos**: Es una de las primeras simulaciones de este tipo que incluye la evolución de campos magnéticos cosmológicos.
+
+De todas las variables calculadas en la simulación, para nuestro análisis utilizaremos solo 5: 
+
+- Masa estelar de las galaxias
+- Tasa de formación estelar (Stelar Formation Rate, SFR)
+- Masa total del halo
+- Radio medio 
+- ID del grupo de la galaxia
+
+Aquí es importante notar que cuando realizamos mediciones del podemos realizar algunos cálculos relacionados con el radio de las galaxias, su masa y la masa del halo que los rodea, más no de la tasa de formación estelar directamente. Esta será nuestra variable clave para **discernir entre galaxias pasivas y activas**.
+
+![Galaxias de la simulación IllustrisTNG en el visualizador de la página principal](im2.jpg)
+
+{{< video https://youtu.be/4IIEJlSwuXo?si=6790ZPU5HYjdq1Ta >}}
+
+### 1. Importamos las librerías esenciales
+
+Vamos a cargar las librerías esenciales para el desarrollo del proyecto, esto es utilizar machine learning y estadísticas básicas para navegar en los archivos de la simulación.
+
+```{python}
+#| tags: []
+# Bibliotecas fundamentales
+import illustris_python as il                # Para acceder a los datos de la simulación Illustris-TNG
+import numpy as np                           # Para operaciones numéricas y manejo de arrays
+import matplotlib.pyplot as plt              # Para crear visualizaciones y gráficos
+import pandas as pd                          # Para manejo y análisis de datos en formato tabular
+import h5py                                  # Formato de datos de Illustris
+import os                                    # Para rutas y archivos
+from pathlib import Path                     # Para manejo de rutas de archivos
+```
+
+Vamos a tomar algunas herramientas de Machine Learning y vamos a importar estadísticas de scipy
+
+```{python}
+#| tags: []
+# Algoritmos de machine learning para clustering y clasificación
+from sklearn.cluster import KMeans
+from sklearn.cluster import AgglomerativeClustering
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
+# Herramientas estadísticas y de visualización
+from scipy import stats
+import seaborn as sns
+
+# Clasificadores avanzados y herramientas de evaluación
+from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.model_selection import cross_val_score, StratifiedKFold
+from sklearn.metrics import accuracy_score, classification_report
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning)  # Suprimir warnings de XGBoost
+
+# Herramientas para análisis de clusters y distribuciones
+from scipy.cluster.hierarchy import dendrogram, linkage
+from scipy.stats import gaussian_kde
+from scipy.signal import find_peaks
+
+# Configuración de visualización
+plt.style.use('default')  # Usar estilo por defecto de matplotlib
+%matplotlib inline  
+```
+
+### 2. Vamos a establecer los parámetros principales para la discrimación
+
+Vamos a establecer la ruta por la cual accederemos a los datos de la simulación. Esto es "/home/tnguser/sims.TNG/TNG100-1/output/". Además, vamos a acceder al universo actual, esto es z = 0 (corresponde a las snapshot #99). Los datos proporcionados por la simulación están dados en formato HDF5, lo que permite "anidar" datos en grupos.
+
+```{python}
+#| tags: []
+base_path = "/home/tnguser/sims.TNG/TNG100-1/output/"
+snap_num = 99                                # z = 0 (universo actual). A menor snap_num más atrás en la edad del Universo vamos
+archivo_preprocesado = "/home/tnguser/datos_proyecto_b_preprocesados.npz"
+```
+
+Los parámetros de discriminación nos servirán para discernir nuestros objetos de estudio con el resto de objetos en la simulación.
+Esto es, por ejemplo, excluir todo objeto con una masa menor a 1e8 M_Sun.
+
+```{python}
+#| tags: []
+masa_minima = 1e8                            # Masas solares para que utilizaremos como mínimo para galaxias bien resueltas
+sSFR_quenching = 1e-11                       # años^{-1} - Límite clásico de quenching
+tamaño_muestra_analisis = 20000              # Para análisis pesados, usar muestra
+random_state = 42                            # Para reproducibilidad
+```
+
+Vamos a extraer del archivo los siguientes datos:
+
+```{python}
+#| tags: []
+campos_esenciales = [
+    'SubhaloMassType',                       # Vamos a utilizar la columna [4] = masa estelar, ninguna otra
+    'SubhaloSFR',                            # Tasa formación estelar
+    'SubhaloMass',                           # Masa total halo
+    'SubhaloHalfmassRadType',                # Radio medio masa 
+    'SubhaloGrNr',                           # ID grupo (entorno para realizar seguimiento)
+]
+```
+
+Vamos a verificar que estemos tomando los datos y sacamos unas estadísticas de control.
+
+```{python}
+#| tags: []
+# Queremos mostrar algunos parámetros básicos de las galaxias que estamos tomando:
+print("========== Parámetros de discriminación y simulación ==========")
+print(f"Simulación: TNG100-1, Snapshot {snap_num}")
+print(f"Masa mínima: {masa_minima:.0e} M☉")
+print(f"Límite quenching: sSFR = {sSFR_quenching:.0e} año⁻¹")
+```
+
+#### Output
+
+|  |  |
+|:------|:-----:|
+|   Simulación:  |  TNG100-1, Snapshot 99   |
+|  Masa mínima:  |  1e+08 M☉  |
+|    Límite quenching:  |    sSFR = 1e-11 año⁻¹  |
+
+### 3. Cargamos los datos de la simulación y guardamos para las sesiones futuras
+
+Como contamos con recursos limitados es extremadamente importante correr esta celda una unica vez para cargar los datos que vamos a procesar y posteriormente, unicamente cargar los datos que ya habíamos extraido.
+
+#### Verificar que exista un caché y cargarlo
+
+Queremos una función que verifique y cargue datos preprocesados desde archivo cache. Esto es especialmente útil para evitar reprocesar datos de Illustris-TNG en cada ejecución.
+
+- Retorna: (datos_dict, cache_existente).
+    - datos_dict: Diccionario con datos si el cache existe, None si no
+    - cache_existente: Booleano que indica si se cargó cache exitosamente
+
+```{python}
+#| tags: []
+def verificar_y_cargar_cache(archivo_cache, forzar_recarga=False):
+
+    if os.path.exists(archivo_cache) and not forzar_recarga:
+        print("Cargando datos preprocesados existentes")
+        try:
+            with np.load(archivo_cache) as datos_cache:
+                datos_dict = {key: datos_cache[key] for key in datos_cache.files}
+            print(f"Datos cargados: {len(datos_dict['mass_stars']):,} galaxias")
+            return datos_dict, True
+        except Exception as e:
+            print("Procediendo con carga completa")
+            return None, False
+    
+    return None, False
+```
+
+#### Guarda el caché si hay datos nuevos
+
+Vamos a guardar los datos datos preprocesados en archivo cache comprimido. Esto nos permite la reutilización rápida en sesiones futuras.
+
+ - Retorna: True si se guardó exitosamente, False si hubo error.
+
+```{python}
+#| tags: []
+def guardar_cache(archivo_cache, datos):
+    """Guarda datos en cache de forma segura"""
+    try:
+        np.savez_compressed(archivo_cache, **datos)
+        print(f"Datos guardados en cache: {archivo_cache}")
+        return True
+    except Exception as e:
+        print(f"Error guardando cache: {e}")
+        return False
+```
+
+#### Realizar la carga completa de los datos
+
+Vamos a cargar y procesar los datos directamente desde Illustris-TNG. Esto es para obtener datos frescos cuando no hay cache disponible.
+
+- Retorna: diccionario con datos filtrados y procesados, o None si hay error.
+
+```{python}
+#| tags: []
+def ejecutar_carga_completa(base_path, snap_num, campos, masa_minima):
+
+    print("Iniciando carga completa desde Illustris-TNG")
+    
+    # 1. CARGA DESDE ILLUSTRIS
+    try:
+        # Usa API de illustris_python para cargar subhalos
+        subhalos = il.groupcat.loadSubhalos(base_path, snap_num, fields=campos)
+    except Exception as e:
+        print("Error en carga Illustris")
+        return None
+    
+    # 2. PROCESAMIENTO INMEDIATO DE DATOS
+    datos = {}
+    # Convierte unidades: Illustris -> unidades físicas (M_sun, kpc)
+    datos['mass_stars'] = subhalos['SubhaloMassType'][:,4] * 1e10 / 0.6774           # Masa estelar
+    datos['sfr'] = subhalos['SubhaloSFR']                                            # Tasa formación estelar por cada subhalo
+    datos['halo_mass'] = subhalos['SubhaloMass'] * 1e10 / 0.6774                     # Masa halo
+    datos['halfmass_rad_stars'] = subhalos['SubhaloHalfmassRadType'][:,4]            # Radio medio
+    datos['group_id'] = subhalos['SubhaloGrNr']                                      # ID grupo para análisis de entorno
+    
+    # 3. CÁLCULO DE sSFR (Tasa Formación Estelar Específica)                         Specific Stelar Formation Rate
+    with np.errstate(divide='ignore', invalid='ignore'):
+        # sSFR = SFR / Masa_Estelar (maneja divisiones por cero)
+        datos['sSFR'] = np.where(datos['mass_stars'] > 0, 
+                               datos['sfr'] / datos['mass_stars'], 0)
+    
+    # 4. FILTROS DE CALIDAD - Selección de galaxias válidas
+    mask = ((datos['mass_stars'] > masa_minima) &                                    # Masa suficiente
+            (datos['sfr'] >= 0) &                                                    # SFR no negativo
+            (datos['mass_stars'] > 0) &                                              # Masa positiva
+            (np.isfinite(datos['sSFR'])))                                            # sSFR finito
+    
+    # Aplica filtro a todos los campos
+    datos_filtrados = {key: val[mask] for key, val in datos.items()}
+    
+    # 5. ESTADÍSTICAS DE PROCESAMIENTO
+    n_original = len(datos['mass_stars'])
+    n_filtrado = len(datos_filtrados['mass_stars'])
+    print(f"Procesamiento completado: {n_filtrado:,}/{n_original:,} galaxias ({n_filtrado/n_original*100:.1f}% retenidas)")
+    
+    # 6. LIMPIEZA DE MEMORIA - Libera datos grandes
+    del subhalos
+    del datos
+    
+    return datos_filtrados                                                           # Diccionario con datos limpios y procesados
+```
+
+#### Cargar datos y ejecutar la sección
+
+Esta función orquesta todo lo anterior. Proporciona los datos listos para el análisis de foma eficiente.
+Propósito: Proporcionar datos listos para análisis de manera eficiente
+
+- Retorna: Diccionario con datos de galaxias procesadas
+
+```{python}
+#| tags: []
+def cargar_datos_optimizado():
+
+    print("Buscando cache ...")
+    
+    # ESTRATEGIA: Cache primero, carga completa si es necesario
+    datos, cache_existente = verificar_y_cargar_cache(archivo_preprocesado)
+    
+    if cache_existente:
+        return datos                                                                 # Datos cargados desde cache
+    
+    # Fallback: Carga completa desde Illustris
+    print("No hay cache. Ejecutando carga completa")
+    datos = ejecutar_carga_completa(base_path, snap_num, campos_esenciales, masa_minima)
+    
+    # Guarda cache para futuras ejecuciones
+    guardar_cache(archivo_preprocesado, datos)
+    
+    return datos                                                                     # Datos frescos desde Illustris
+```
+
+```{python}
+# EJECUCIÓN ÚNICA
+datos = cargar_datos_optimizado()
+```
+
+#### Output
+
+|  |  |
+|:------|:-----:|
+|   Datos cargados:  |  54,625 galaxias   |
+
+### 4. Verificamos de los datos y estadísticas iniciales
+
+#### Calcular las estadísticas descriptivas de nuestras galaxias
+
+Vamos a calcular estadísticas descriptivas básicas de la muestra de galaxias. Queremos caracterizar la distribución de las variables clave del dataset.
+
+- Retorna: Diccionario con resumen estadístico de cada variable
+
+```{python}
+#| tags: []
+def calcular_estadisticas_descriptivas(datos):
+    print("========== Estadísticas descriptivas de la muestra ==========")
+    
+    stats_summary = {
+        'Masa Estelar [M_sun]': datos['mass_stars'],
+        'SFR [M_sun/año]': datos['sfr'], 
+        'sSFR [año⁻¹]': datos['sSFR'],
+        'Masa Halo [M_sun]': datos['halo_mass'],
+        'Radio Medio [kpc]': datos['halfmass_rad_stars']
+    }
+    
+    resultados = {}
+    
+    for nombre, array in stats_summary.items():
+        if nombre == 'sSFR [año⁻¹]':
+            # Estadísticas logarítmicas para sSFR
+            array_positivo = array[array > 0]
+            if len(array_positivo) > 0:
+                log_array = np.log10(array_positivo)
+                print(f"{nombre:20} | log-mean: {np.mean(log_array):.2f} ± {np.std(log_array):.2f}")
+                resultados[nombre] = f"log-mean: {np.mean(log_array):.2f} ± {np.std(log_array):.2f}"
+        else:
+            # Estadísticas lineales para otras variables
+            print(f"{nombre:20} | mean: {np.mean(array):.2e} | std: {np.std(array):.2e}")
+            resultados[nombre] = f"mean: {np.mean(array):.2e}, std: {np.std(array):.2e}"
+    
+    return resultados
+```
+
+```{python}
+#| tags: []
+def calcular_estadisticas_descriptivas(datos):
+
+    print("========== Estadísticas descriptivas de la muestra ==========")
+    
+    # Diccionario organizado de variables para análisis
+    stats_summary = {
+        'Masa Estelar [M_sun]': datos['mass_stars'],
+        'SFR [M_sun/año]': datos['sfr'], 
+        'sSFR [año⁻¹]': datos['sSFR'],
+        'Masa Halo [M_sun]': datos['halo_mass'],
+        'Radio Medio [kpc]': datos['halfmass_rad_stars']
+    }
+    
+    resultados = {}                                                                                      # Almacenará los resultados formateados
+    
+    for nombre, array in stats_summary.items():
+        if nombre == 'sSFR [año⁻¹]':
+            # TRATAMIENTO ESPECIAL PARA sSFR (valores logarítmicos)
+            array_positivo = array[array > 0]                                                            # Filtra solo valores positivos
+            if len(array_positivo) > 0:
+                log_array = np.log10(array_positivo)                                                     # Transformación logarítmica
+                print(f"{nombre:20} | log-mean: {np.mean(log_array):.2f} ± {np.std(log_array):.2f}")
+                resultados[nombre] = f"log-mean: {np.mean(log_array):.2f} ± {np.std(log_array):.2f}"
+        else:
+            # ESTADÍSTICAS LINEALES para otras variables
+            print(f"{nombre:20} | mean: {np.mean(array):.2e} | std: {np.std(array):.2e}")
+            resultados[nombre] = f"mean: {np.mean(array):.2e}, std: {np.std(array):.2e}"
+    
+    return resultados
+```
+
+#### Clasificar las poblaciones en nuestra muestra
+
+Lo que haremos ahora es clasificar las galaxias en "activas" vs "pasivas" usando el criterio clásico de sSFR. Esto es para establecer la clasificación inicial basada en literatura.
+
+- Retorna: Diccionario con máscaras y estadísticas de clasificación
+
+```{python}
+#| tags: []
+def clasificar_poblaciones_quenching(datos, sSFR_quenching):
+
+    # MÁSCARAS BOOLEANAS para clasificación binaria
+    activas = datos['sSFR'] > sSFR_quenching                                                             # Galaxias con formación estelar
+    pasivas = datos['sSFR'] <= sSFR_quenching                                                            # Galaxias "apagadas"
+    
+    # ESTADÍSTICAS DE CLASIFICACIÓN
+    n_activas = np.sum(activas)
+    n_pasivas = np.sum(pasivas)
+    n_total = len(activas)
+    
+    print("========== Clasificación clásica ==========")
+    print(f"Galaxias activas: {n_activas:,} ({n_activas/n_total*100:.1f}%)")
+    print(f"Galaxias pasivas: {n_pasivas:,} ({n_pasivas/n_total*100:.1f}%)")
+    
+    return {
+        'mascara_activas': activas,                                                                      # Array booleano: True para galaxias activas
+        'mascara_pasivas': pasivas,                                                                      # Array booleano: True para galaxias pasivas
+        'n_activas': n_activas,                                                                          # Conteo numérico de activas
+        'n_pasivas': n_pasivas,                                                                          # Conteo numérico de pasivas
+        'fraccion_activas': n_activas/n_total,                                                           # Proporción (0-1)
+        'fraccion_pasivas': n_pasivas/n_total                                                            # Proporción (0-1)
+    }
+```
+
+#### Verificar la calidad de los datos
+
+Vamos a verificar la integridad y calidad de los datos cargados. Queremos detectar problemas potenciales antes del análisis avanzado, evitando incongruencias en los datos.
+
+ - Retorna: (métricas_calidad, calidad_optima) - tupla con diagnóstico
+
+```{python}
+#| tags: []
+def verificar_calidad_datos(datos):
+
+    print("========== Vamos a verificar la calidad ==========")
+    
+    # MÉTRICAS DE CALIDAD CRÍTICAS
+    metricas_calidad = {
+        'NaN en masa estelar': np.sum(np.isnan(datos['mass_stars'])),
+        'Inf en sSFR': np.sum(np.isinf(datos['sSFR'])),
+        'sSFR = 0': np.sum(datos['sSFR'] == 0),                                                          # Galaxias completamente inactivas
+        'sSFR > 0': np.sum(datos['sSFR'] > 0),                                                           # Galaxias con algo de formación estelar
+        'Masa estelar ≤ 0': np.sum(datos['mass_stars'] <= 0),
+        'SFR negativo': np.sum(datos['sfr'] < 0)                                                         # Debería ser imposible físicamente
+    }
+    
+    # MUESTRA RESULTADOS DE VERIFICACIÓN
+    for nombre, valor in metricas_calidad.items():
+        print(f"  {nombre:25}: {valor:,}")
+    
+    # VERIFICACIÓN CRÍTICA - Problemas que invalidarían el análisis
+    problemas_criticos = (
+        metricas_calidad['NaN en masa estelar'] > 0 or                                                   # Datos faltantes críticos
+        metricas_calidad['Inf en sSFR'] > 0 or                                                           # Valores infinitos
+        metricas_calidad['Masa estelar ≤ 0'] > 0                                                         # Masas no físicas
+    )
+    
+    if problemas_criticos:
+        print("========== Wa wa wa: Problemas en los datos ==========")
+    else:
+        print("========== Sin problemas en los datos ==========")
+    
+    return metricas_calidad, not problemas_criticos                                                      # Retorna: (dict con conteos, bool indicando si datos son utilizables)
+```
+
+#### Verficamos existencia y mostramos resultados
+
+Ejecutamos todo el proceso de verificación y diagnóstico inicial, esto lo haremos en secuencia pasando por todas las verificaciones necesarias.
+
+- Retorna: Diccionario consolidado con todos los resultados de verificación
+
+```{python}
+#| tags: []
+def ejecutar_verificacion_completa(datos, sSFR_quenching):
+
+    if datos is None:
+        print("No hay datos para verificar")
+        return None
+
+    resultados = {}                                                                                      # Almacena todos los resultados parciales
+    
+    # 1. ESTADÍSTICAS DESCRIPTIVAS
+    resultados['estadisticas'] = calcular_estadisticas_descriptivas(datos)
+    
+    # 2. CLASIFICACIÓN POR QUENCHING
+    resultados['clasificacion'] = clasificar_poblaciones_quenching(datos, sSFR_quenching)
+    
+    # 3. VERIFICACIÓN DE CALIDAD
+    resultados['calidad'], resultados['calidad_optima'] = verificar_calidad_datos(datos)
+    
+    return resultados                                                                                    # Diccionario completo con diagnóstico inicial
+```
+
+```{python}
+#| tags: []
+# Ejecución principal
+resultados_verificacion = ejecutar_verificacion_completa(datos, sSFR_quenching)
+```
+
+#### Output
+
+Aquí obtendremos:
+
+- Estadísticas descriptivas de la muestra
+- Clasificación clásica
+- Verificación de la calidad de nuestros datos
+
+| Parámetro de la galaxia | Media | Desviación estándar |
+|:------|:-----:|:-----:|
+|   Masa Estelar [M_sun]  |  mean: 7.89e+09   | std: 4.71e+10 |
+|   SFR [M_sun/año]   |  mean: 3.08e-01   | std: 1.06e+00 |
+|   sSFR [año⁻¹]  |  log-mean: -10.02 ± 0.62   |  |
+|   Masa Halo [M_sun]  |  mean: 3.64e+11   | std: 4.44e+12 |
+|   Radio Medio [kpc]  |  mean: 2.08e+00   | std: 1.49e+00 |
+
+| Tipo de galaxia | Porcentaje de la muestra |
+|:------|:-----:|
+|   Galaxias activas  |  35,896 (65.7%)   |
+|   Galaxias pasivas  |  18,729 (34.3%)   |
+
+| Calidad del dato | n |
+|:------|:-----:|
+|   NaN en masa estelar  |  0   |
+|   Inf en sSFR  |  0   |
+|   sSFR = 0   |  16,380   |
+|   sSFR > 0  |  38,245   |
+|   Masa estelar ≤ 0  |  0   |
+|   SFR negativo  |  0   |
+
+### 5. Diagrama de Bimodalidad con en Límite Clásico
+
+#### Preparar los datos para la visualización
+
+Vamos a preparar los datos para visualización transformando a escala logarítmica. Filtramos y transformamos los datos para un análisis visual y logarítmico.
+
+- Retorna: Diccionario con datos filtrados y transformados, o None si no hay datos válidos
+
+```{python}
+#| tags: []
+def preparar_datos_visualizacion(datos, sSFR_quenching):
+    
+    # Filtrar solo datos válidos para logaritmo (sSFR > 0)
+    mask_validos = datos['sSFR'] > 0
+    n_validos = np.sum(mask_validos)
+    n_total = len(datos['sSFR'])
+    
+    print(f"Datos válidos para la visualización: {n_validos:,} de {n_total:,} ({n_validos/n_total*100:.1f}%)")
+    
+    if n_validos == 0:
+        print("No hay datos válidos para visualización")
+        return None
+    
+    # Aplicar filtro y transformaciones logarítmicas
+    datos_vis = {key: val[mask_validos] for key, val in datos.items()}
+    datos_vis['log_mass'] = np.log10(datos_vis['mass_stars'])                                                         # log10 masa estelar
+    datos_vis['log_sSFR'] = np.log10(datos_vis['sSFR'])                                                               # log10 sSFR
+    
+    # Clasificación para visualización
+    datos_vis['activas_vis'] = datos_vis['sSFR'] > sSFR_quenching
+    datos_vis['pasivas_vis'] = datos_vis['sSFR'] <= sSFR_quenching
+    
+    print(f"========== Datos preparados ==========")
+    print(f"Rango masa: 10^{datos_vis['log_mass'].min():.1f} a 10^{datos_vis['log_mass'].max():.1f} [M_sun]")
+    print(f"Rango sSFR: 10^{datos_vis['log_sSFR'].min():.2f} a 10^{datos_vis['log_sSFR'].max():.2f} [año⁻¹]")
+    
+    return datos_vis                                                                                                  # Diccionario con datos transformados y clasificados
+```
+
+#### Crear un diagrama de bimodalidad (si existe)
+
+Crearemos un diagrama profesional de bimodalidad con dos subplots. Esto es para visualizar la relación masa-sSFR y distribución de sSFR.
+
+- Retorna: Objeto figura de matplotlib
+
+```{python}
+#| tags: []
+def crear_diagrama_bimodalidad(datos_vis, sSFR_quenching, ruta_guardado):
+
+    # Configuración de figura con dos subplots lado a lado
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
+    
+    # --- SUBPLOT 1: Diagrama de densidad masa vs sSFR ---
+    hb = ax1.hexbin(datos_vis['log_mass'], datos_vis['log_sSFR'], 
+                    gridsize=50, cmap='viridis', mincnt=1, bins='log')
+    
+    ax1.set_xlabel('log Masa Estelar [M$_\\odot$]', fontsize=12)                                                      # Título del eje X
+    ax1.set_ylabel('log sSFR [año$^{-1}$]', fontsize=12)                                                              # Título del eje Y
+    ax1.set_title('Diagrama de Secuencia Principal - Densidad', fontsize=14)                                          # Títuo de la gráfica 1
+    
+    # Barra de color para el hexbin
+    cb = fig.colorbar(hb, ax=ax1)
+    cb.set_label('Número de galaxias', fontsize=12)
+    
+    # Línea de quenching de referencia
+    ax1.axhline(y=np.log10(sSFR_quenching), color='red', linestyle='--', 
+                linewidth=2, label=f'(sSFR = $10^{{{int(np.log10(sSFR_quenching))}}}$)')
+    ax1.legend()
+    
+    # --- SUBPLOT 2: Histograma de distribución de sSFR ---
+    ax2.hist(datos_vis['log_sSFR'], bins=100, density=True, alpha=0.7, 
+             color='skyblue', edgecolor='black', linewidth=0.1)
+    
+    ax2.axvline(x=np.log10(sSFR_quenching), color='red', linestyle='--', 
+                linewidth=2, label=f'(sSFR = $10^{{{int(np.log10(sSFR_quenching))}}}$)')
+    
+    ax2.set_xlabel('log sSFR [año$^{-1}$]', fontsize=12)                                                              # Título del eje X
+    ax2.set_ylabel('Densidad de probabilidad', fontsize=12)                                                           # Título del eje Y
+    ax2.set_title('Distribución de sSFR', fontsize=14)                                                                # Título de la gráfica 2
+    ax2.legend()
+    ax2.grid(True, alpha=0.3)
+    
+    # Ajustes finales y guardado
+    plt.tight_layout()
+    plt.savefig(ruta_guardado, dpi=150, bbox_inches='tight', facecolor='white')
+    plt.close()
+    
+    print(f"Diagrama guardado en: '{ruta_guardado}'")
+    
+    return fig                                                                                                        # Retorna objeto figura para posible reutilización
+```
+
+#### Analizamos la bimodalidad de forma cuantitativa
+
+Queremos analizar cuantitativamente la bimodalidad usando KDE y detección de picos. Esto es evaluar matemáticamente si la distribución es unimodal o bimodal.
+
+- Retorna: Diccionario con resultados del análisis de bimodalidad
+
+```{python}
+#| tags: []
+def analizar_bimodalidad_cuantitativa(log_sSFR):
+
+    print(f"========== Análisis de la bimodalidad ==========")
+    
+    # Calcular densidad de probabilidad con Kernel Density Estimation
+    kde = gaussian_kde(log_sSFR)
+    x_range = np.linspace(log_sSFR.min(), log_sSFR.max(), 1000)
+    density = kde(x_range)
+    
+    # Detección de picos en la distribución de densidad
+    peaks, properties = find_peaks(density, prominence=0.01)
+    
+    # Evaluación de resultados
+    n_picos = len(peaks)
+    posiciones_picos = x_range[peaks] if n_picos > 0 else []
+    
+    print(f"- Número de picos detectados: {n_picos}")
+    
+    if n_picos > 0:
+        print(f"- Posiciones de picos: {posiciones_picos}")
+    
+    # CLASIFICACIÓN DE EVIDENCIA DE BIMODALIDAD
+    if n_picos >= 2:
+        evidencia = "FUERTE"                                                                                          # Hay una fuerte evidencia bimodal en nuestras galaxias
+        interpretacion = "Distribución claramente bimodal"
+    elif n_picos == 1:
+        evidencia = "DÉBIL"                                                                                           # Hay una débil evidencia bimodal en nuestras galaxias 
+        interpretacion = "Estructura unimodal con posible asimetría"
+    else:
+        evidencia = "NINGUNA"                                                                                         # No hay evidencia bimodal 
+        interpretacion = "Distribución unimodal"
+    
+    print(f"Evidencia {evidencia} de bimodalidad")
+    print(f"Interpretación: {interpretacion}")
+    
+    return {
+        'n_picos': n_picos,                                                                                           # Número de picos detectados
+        'posiciones_picos': posiciones_picos,                                                                         # Posiciones de los picos en log(sSFR)
+        'evidencia': evidencia,                                                                                       # Clasificación de evidencia
+        'interpretacion': interpretacion,                                                                             # Interpretación cualitativa
+        'x_range': x_range,                                                                                           # Rango x para plotting
+        'density': density                                                                                            # Valores de densidad KDE
+    }
+```
+
+#### Calcular estadísticas de nuestra muéstra válida
+
+Aquí vamos a calcular las estadísticas específicas de la muestra válida (sSFR > 0). Esto es caracterizar la muestra filtrada para su visualización.
+
+- Retorna: Diccionario con estadísticas de la muestra válida
+
+```{python}
+#| tags: []
+def calcular_estadisticas_muestra_valida(datos_vis, sSFR_quenching):
+
+    n_activas = np.sum(datos_vis['activas_vis'])
+    n_pasivas = np.sum(datos_vis['pasivas_vis'])
+    n_total = len(datos_vis['activas_vis'])
+    
+    print(f"========== Estadísticas de la muestra válida ==========")
+    print(f"Rango de sSFR: 10^{datos_vis['log_sSFR'].min():.2f} a 10^{datos_vis['log_sSFR'].max():.2f} [año⁻¹]")
+    print(f"Mediana de sSFR: 10^{np.median(datos_vis['log_sSFR']):.2f} [año⁻¹]")
+    print(f"Galaxias activas: {n_activas:,} ({n_activas/n_total*100:.1f}%)")
+    print(f"Galaxias pasivas: {n_pasivas:,} ({n_pasivas/n_total*100:.1f}%)")
+    
+    return {
+        'rango_sSFR': (datos_vis['log_sSFR'].min(), datos_vis['log_sSFR'].max()),
+        'mediana_sSFR': np.median(datos_vis['log_sSFR']),
+        'n_activas': n_activas,
+        'n_pasivas': n_pasivas,
+        'fraccion_activas': n_activas/n_total,
+        'fraccion_pasivas': n_pasivas/n_total
+    }
+```
+
+#### Análisis completo y ejecución
+
+Ejecutamos todo lo anterior (el análisis completo de bimodalidad). Vamos a coordinar todos los pasos del análisis visual y cuantitativo.
+
+- Retorna: Diccionario consolidado con todos los resultados de bimodalidad
+
+```{python}
+#| tags: []
+def ejecutar_analisis_bimodalidad_completo(datos, sSFR_quenching, ruta_diagrama):
+
+    resultados = {}
+    
+    # 1. PREPARAR DATOS para visualización
+    datos_vis = preparar_datos_visualizacion(datos, sSFR_quenching)
+    if datos_vis is None:
+        return None
+    
+    # 2. CREAR DIAGRAMAS visuales
+    resultados['diagrama'] = crear_diagrama_bimodalidad(datos_vis, sSFR_quenching, ruta_diagrama)
+    
+    # 3. ANÁLISIS CUANTITATIVO de bimodalidad
+    resultados['bimodalidad'] = analizar_bimodalidad_cuantitativa(datos_vis['log_sSFR'])
+    
+    # 4. ESTADÍSTICAS de muestra válida
+    resultados['estadisticas_muestra'] = calcular_estadisticas_muestra_valida(datos_vis, sSFR_quenching)
+    
+    return resultados  # Diccionario completo con análisis de bimodalidad
+```
+
+```{python}
+#| tags: []
+# EJECUCIÓN PRINCIPAL DEL ANÁLISIS DE BIMODALIDAD
+ruta_diagrama = '/home/tnguser/DBI.png'
+resultados_bimodalidad = ejecutar_analisis_bimodalidad_completo(datos, sSFR_quenching, ruta_diagrama)
+```
+
+#### Output
+
+|  |  |
+|:------|:-----:|
+|   Datos válidos para la visualización:  |  38,245 de 54,625 (70.0%)   |
+
+Aquí obtendremos:
+
+- Datos preparados
+- Análisis de la bimodalidad
+- Estadísticas de la muestra válida
+
+|  |  |
+|:------|:-----:|
+|   Rango masa:  |  10^8.0 a 10^12.6 [M_sun]   |
+|   Rango sSFR:  |  10^-14.84 a 10^-7.65 [año⁻¹]   |
+|   Diagrama guardado en:  |  '/home/tnguser/DBI.png'   |
+|   Número de picos detectados:  |  1   |
+|   Posiciones de picos:  |  [-9.85359833]   |
+|   Evidencia de bimodalidad  |  DÉBIL   |
+
+| Estadística | n |
+|:------|:-----:|
+|   Rango de sSFR  |  10^-14.84 a 10^-7.65 [año⁻¹]   |
+|   Mediana de sSFR  |  10^-9.93 [año⁻¹]   |
+|   Galaxias activas  |  35,896 (93.9%)   |
+|   Galaxias pasivas  |  2,349 (6.1%)   |
+
+![Diagrama DBI.png](DBI.png)
+
+![Visualización de nuestras galaxias utilizando la web de Illustris](galacweb.png)
+
+### 6. Clustering inicial
+
+#### Preparamos las características de clustering (no supervisado)
+
+Preparamos y estandarizamos las características para algoritmos de clustering. Aqui queremos crear matriz de características logarítmicas normalizadas para clustering.
+
+- Retorna: Diccionario con datos preparados para clustering
+
+```{python}
+#| tags: []
+def preparar_caracteristicas_clustering(datos):
+
+    # Filtrar solo datos con sSFR > 0 para transformación logarítmica
+    mask_clustering = datos['sSFR'] > 0
+    n_clustering = np.sum(mask_clustering)
+    
+    print(f"========== Datos para el clustering ==========")
+    print(f"Muestra total: {len(datos['sSFR']):,} galaxias")
+    print(f"Muestra clustering: {n_clustering:,} galaxias (sSFR > 0)")
+    
+    # Crear matriz de características en escala logarítmica
+    X_cluster = np.column_stack([
+        np.log10(datos['mass_stars'][mask_clustering]),                                        # log masa estelar
+        np.log10(datos['sSFR'][mask_clustering]),                                              # log sSFR
+        np.log10(datos['halo_mass'][mask_clustering]),                                         # log masa halo
+        np.log10(datos['halfmass_rad_stars'][mask_clustering] + 1e-6)                          # log radio (+1e-6 para evitar log(0))
+    ])
+    
+    # Nombres de características para referencia
+    feature_names = ['log_mass_stars', 'log_sSFR', 'log_halo_mass', 'log_halfmass_rad']
+    
+    # Estandarizar características (media=0, varianza=1) para clustering
+    from sklearn.preprocessing import StandardScaler
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X_cluster)
+    
+    print(f"========== Características preparadas ==========")
+    print(f"Dimensiones: {X_scaled.shape}")
+    print(f"Características: {', '.join(feature_names)}")
+    
+    return {
+        'X_scaled': X_scaled,                                                                  # Matriz estandarizada para clustering
+        'X_original': X_cluster,                                                               # Matriz original en log scale
+        'mask_clustering': mask_clustering,                                                    # Máscara de datos utilizados
+        'feature_names': feature_names,                                                        # Nombres de las características
+        'scaler': scaler                                                                       # Objeto scaler para transformaciones inversas
+    }
+```
+
+#### Aplicar los algoritmos de clustering
+
+Aqui aplicaremos múltiples algoritmos de clustering a los datos ya previamente estandarizados. Esto es para comparar diferentes enfoques de clustering para encontrar la mejor separación. 
+
+Vamos a aplicar múltiples algoritmos para comparar:
+
+- **KMeans** : Centroides a partir del espacio de características.
+- **GausssianMixture** : Calcula probabilidades de pertenencia.
+- **K-Nearest Neighbors** : Labels de KMeans para etiquetar.
+- **Clústering Jerárquico** : Construye una jerarquía de clusters.
+- **DBSCAN** : Identifica regiones densas separadas por regiones poco densas.
+
+Nuestra función en esta sección
+
+- Retorna: Diccionario con modelos, etiquetas y resultados de cada algoritmo.  
+
+```{python}
+
+def aplicar_algoritmos_clustering(X_scaled, random_state=42):
+
+    # Usar una muestra más pequeña para métodos computacionalmente costosos
+    n_muestras = X_scaled.shape[0]
+    if n_muestras > 10000:
+        print(f"Usando muestra de 10000 galaxias para clustering jerárquico...")
+        indices_muestra = np.random.choice(n_muestras, 10000, replace=False)
+        X_muestra = X_scaled[indices_muestra]
+    else:
+        X_muestra = X_scaled
+    
+    # 1. K-means clustering - Algoritmo de partición basado en centroides
+    print("  Aplicando K-means...")
+    kmeans = KMeans(n_clusters=2, random_state=random_state, n_init=5, max_iter=100)
+    kmeans_labels = kmeans.fit_predict(X_scaled)
+    
+    # 2. Gaussian Mixture Model - Modelo probabilístico basado en mezclas gaussianas
+    print("  Aplicando GMM...")
+    gmm = GaussianMixture(n_components=2, random_state=random_state, max_iter=50)
+    gmm_labels = gmm.fit_predict(X_scaled)
+    
+    # 3. K-Nearest Neighbors - Usa K-means como base y propaga con vecinos
+    print("  Aplicando KNN...")
+    knn = KNeighborsClassifier(n_neighbors=10)  # Más vecinos para mayor estabilidad
+    # Usar solo 5000 muestras para entrenar KNN por eficiencia
+    if n_muestras > 5000:
+        indices_entrenamiento = np.random.choice(n_muestras, 5000, replace=False)
+        knn.fit(X_scaled[indices_entrenamiento], kmeans_labels[indices_entrenamiento])
+    else:
+        knn.fit(X_scaled, kmeans_labels)
+    knn_labels = knn.predict(X_scaled)
+    
+    # 4. Clustering Jerárquico - Enfoque aglomerativo (muestra reducida por costo computacional)
+    print("  Aplicando clustering jerárquico en muestra reducida...")
+    hierarchical = AgglomerativeClustering(n_clusters=2, linkage='ward')
+    hierarchical_labels_muestra = hierarchical.fit_predict(X_muestra)
+    
+    # Para obtener etiquetas completas, usar KNN entrenado con la muestra jerárquica
+    knn_jerarquico = KNeighborsClassifier(n_neighbors=10)
+    knn_jerarquico.fit(X_muestra, hierarchical_labels_muestra)
+    hierarchical_labels = knn_jerarquico.predict(X_scaled)
+    
+    #    # 5. DBSCAN - PARÁMETROS ADAPTATIVOS para 3 características
+    print("  Aplicando DBSCAN con parámetros adaptativos...")
+    
+    # Método automático para encontrar eps óptimo
+    from sklearn.neighbors import NearestNeighbors
+    
+    # Calcular distancias a los k-vecinos más cercanos
+    k = min(15, X_scaled.shape[0] // 20)  # k adaptativo al tamaño de la muestra
+    neighbors = NearestNeighbors(n_neighbors=k)
+    neighbors_fit = neighbors.fit(X_scaled)
+    distances, indices = neighbors_fit.kneighbors(X_scaled)
+    distances = np.sort(distances[:, -1], axis=0)
+    
+    # Encontrar el "codo" en la curva de distancias (método automático)
+    # Usamos el percentil 95 de las distancias como eps
+    eps_auto = np.percentile(distances, 95)
+    
+    # Ajustar min_samples basado en el tamaño del dataset
+    min_samples_auto = max(5, X_scaled.shape[1] + 1)  # regla general: dim + 1
+    
+    print(f"    Parámetros automáticos: eps={eps_auto:.3f}, min_samples={min_samples_auto}")
+    
+    # DBSCAN con parámetros automáticos
+    dbscan = DBSCAN(eps=eps_auto, min_samples=min_samples_auto)
+    dbscan_labels = dbscan.fit_predict(X_scaled)
+    
+    # Análisis de los clusters encontrados
+    unique_labels = np.unique(dbscan_labels)
+    n_clusters = len(unique_labels) - (1 if -1 in unique_labels else 0)
+    n_noise = np.sum(dbscan_labels == -1)
+    
+    print(f"    DBSCAN encontró {n_clusters} clusters y {n_noise} puntos de ruido")
+    
+    # Estrategia robusta para convertir a 2 clusters
+    if n_clusters >= 2:
+        # Si hay 2 o más clusters, tomar los dos más grandes
+        cluster_sizes = []
+        valid_labels = [label for label in unique_labels if label != -1]
+        
+        for label in valid_labels:
+            cluster_sizes.append(np.sum(dbscan_labels == label))
+        
+        # Ordenar clusters por tamaño
+        sorted_indices = np.argsort(cluster_sizes)[::-1]  # descendente
+        top_clusters = [valid_labels[i] for i in sorted_indices[:2]]
+        
+        # Asignar binario: 0 para cluster más grande, 1 para segundo más grande
+        dbscan_binary = np.zeros_like(dbscan_labels)
+        dbscan_binary[dbscan_labels == top_clusters[0]] = 0
+        dbscan_binary[dbscan_labels == top_clusters[1]] = 1
+        
+        # Ruido asignado al cluster mayoritario
+        dbscan_binary[dbscan_labels == -1] = 0
+        
+    elif n_clusters == 1:
+        print("    DBSCAN solo encontró 1 cluster. Usando fallback a K-means...")
+        # Fallback: usar K-means para este caso
+        dbscan_binary = kmeans_labels.copy()
+        
+    else:  # n_clusters == 0 (solo ruido)
+        print("    DBSCAN no encontró clusters. Usando fallback a K-means...")
+        dbscan_binary = kmeans_labels.copy()
+    
+    return {
+        'kmeans': kmeans,
+        'kmeans_labels': kmeans_labels,                                                        # Etiquetas de K-means para todas las galaxias
+        'gmm': gmm, 
+        'gmm_labels': gmm_labels,                                                              # Etiquetas de GMM
+        'knn': knn,
+        'knn_labels': knn_labels,                                                              # Etiquetas de KNN
+        'hierarchical': hierarchical,
+        'hierarchical_labels': hierarchical_labels,                                            # Etiquetas de clustering jerárquico
+        'dbscan': dbscan,                                                                      # Modelo DBSCAN
+        'dbscan_labels': dbscan_binary,                                                        # Etiquetas DBSCAN binarias
+        'modelos': {                                                                           # Diccionario de modelos entrenados
+            'K-means': kmeans,
+            'GMM': gmm,
+            'KNN': knn,
+            'Jerárquico': hierarchical,
+            'DBSCAN': dbscan                                                                   # NUEVO: Añadir DBSCAN
+        },
+        'etiquetas': {                                                                         # Diccionario de etiquetas de cluster
+            'K-means': kmeans_labels,
+            'GMM': gmm_labels,
+            'KNN': knn_labels,
+            'Jerárquico': hierarchical_labels,
+            'DBSCAN': dbscan_binary                                                            # NUEVO: Añadir DBSCAN
+        }
+    }
+
+```
+
+#### Evaluar la calidad de los algoritmos de clustering
+
+Evauamos la calidad del clustering usando métricas internas. El objetivo de esto es comparar el rendimiento de diferentes algoritmos de clustering.
+
+- Retorna: (métricas, mejor_método) - tupla con métricas y el método con mejor score
+
+```{python}
+#| tags: []
+def evaluar_calidad_clustering(X_scaled, resultados_clustering):
+    from sklearn.metrics import silhouette_score, calinski_harabasz_score
+    
+    metricas = {}
+    
+    for nombre, etiquetas in resultados_clustering['etiquetas'].items():
+        # Verificar que hay al menos 2 clusters y que no todos los puntos están en un solo cluster
+        unique_labels = np.unique(etiquetas)
+        if len(unique_labels) < 2:
+            print(f"   {nombre:15} - Solo un cluster detectado, omitiendo métricas")
+            continue
+            
+        # Silhouette Score (-1 a 1, mayor es mejor) - mide cohesión y separación
+        try:
+            silhouette = silhouette_score(X_scaled, etiquetas)
+        except:
+            silhouette = -1  # Valor por defecto si hay error
+            
+        # Calinski-Harabasz Score (mayor es mejor) - ratio varianza entre clusters / dentro de clusters
+        try:
+            calinski = calinski_harabasz_score(X_scaled, etiquetas)
+        except:
+            calinski = 0  # Valor por defecto si hay error
+            
+        metricas[nombre] = {
+            'silhouette': silhouette,
+            'calinski_harabasz': calinski
+        }
+        
+        print(f"   {nombre:15} - Silhouette: {silhouette:.3f}, Calinski-Harabasz: {calinski:.1f}")
+    
+    # Determinar mejor método basado en silhouette score (solo si hay métricas válidas)
+    if metricas:
+        mejor_metodo = max(metricas.items(), key=lambda x: x[1]['silhouette'])[0]
+        print(f"Mejor método: {mejor_metodo} (Silhouette: {metricas[mejor_metodo]['silhouette']:.3f})")
+    else:
+        mejor_metodo = None
+        print("No se pudo determinar el mejor método - todos los métodos fallaron")
+    
+    return metricas, mejor_metodo
+```
+
+#### Visualización de los resultados
+
+Visualizaremos los resultados de clustering en diagramas de dispersión. Mostraremos gráficamente cómo cada método separa las galaxias en el espacio masa-sSFR.
+
+- Retorna: Figura de matplotlib con los 4 subplots de clustering
+
+```{python}
+#| tags: []
+def visualizar_resultados_clustering(datos, preparacion, resultados_clustering, metricas, ruta_guardado):
+    print("Creando visualizaciones optimizadas...")
+    
+    # Configurar figura 2x3 para comparar los 5 métodos
+    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+    axes = axes.ravel()
+    
+    # Datos para plotting (solo galaxias con sSFR > 0)
+    mask = preparacion['mask_clustering']
+    log_mass = np.log10(datos['mass_stars'][mask])
+    log_sSFR = np.log10(datos['sSFR'][mask])
+    
+    # Usar solo una muestra para visualización (mejor rendimiento)
+    n_visual = min(5000, len(log_mass))
+    indices_visual = np.random.choice(len(log_mass), n_visual, replace=False)
+    
+    # Subplot 1: K-means 
+    kmeans_silhouette = metricas["K-means"]["silhouette"]
+    scatter0 = axes[0].scatter(log_mass[indices_visual], log_sSFR[indices_visual], 
+                              c=resultados_clustering['etiquetas']['K-means'][indices_visual], 
+                              cmap='viridis', alpha=0.6, s=5)
+    axes[0].set_xlabel('log Masa Estelar')
+    axes[0].set_ylabel('log sSFR')
+    axes[0].set_title(f'K-means (Silhouette: {kmeans_silhouette:.3f})')
+    plt.colorbar(scatter0, ax=axes[0])
+    
+    # Subplot 2: GMM 
+    gmm_silhouette = metricas["GMM"]["silhouette"]
+    scatter1 = axes[1].scatter(log_mass[indices_visual], log_sSFR[indices_visual], 
+                              c=resultados_clustering['etiquetas']['GMM'][indices_visual], 
+                              cmap='viridis', alpha=0.6, s=5)
+    axes[1].set_xlabel('log Masa Estelar')
+    axes[1].set_ylabel('log sSFR')
+    axes[1].set_title(f'GMM (Silhouette: {gmm_silhouette:.3f})')
+    plt.colorbar(scatter1, ax=axes[1])
+    
+    # Subplot 3: KNN
+    knn_silhouette = metricas["KNN"]["silhouette"]
+    scatter2 = axes[2].scatter(log_mass[indices_visual], log_sSFR[indices_visual], 
+                              c=resultados_clustering['etiquetas']['KNN'][indices_visual], 
+                              cmap='viridis', alpha=0.6, s=5)
+    axes[2].set_xlabel('log Masa Estelar')
+    axes[2].set_ylabel('log sSFR')
+    axes[2].set_title(f'KNN (Silhouette: {knn_silhouette:.3f})')
+    plt.colorbar(scatter2, ax=axes[2])
+    
+    # Subplot 4: Clustering Jerárquico
+    hierarchical_silhouette = metricas["Jerárquico"]["silhouette"]
+    scatter3 = axes[3].scatter(log_mass[indices_visual], log_sSFR[indices_visual], 
+                              c=resultados_clustering['etiquetas']['Jerárquico'][indices_visual], 
+                              cmap='viridis', alpha=0.6, s=5)
+    axes[3].set_xlabel('log Masa Estelar')
+    axes[3].set_ylabel('log sSFR')
+    axes[3].set_title(f'Jerárquico (Silhouette: {hierarchical_silhouette:.3f})')
+    plt.colorbar(scatter3, ax=axes[3])
+    
+    # Subplot 5: DBSCAN - NUEVO SUBPLOT
+    dbscan_silhouette = metricas["DBSCAN"]["silhouette"]
+    scatter4 = axes[4].scatter(log_mass[indices_visual], log_sSFR[indices_visual], 
+                              c=resultados_clustering['etiquetas']['DBSCAN'][indices_visual], 
+                              cmap='viridis', alpha=0.6, s=5)
+    axes[4].set_xlabel('log Masa Estelar')
+    axes[4].set_ylabel('log sSFR')
+    axes[4].set_title(f'DBSCAN (Silhouette: {dbscan_silhouette:.3f})')
+    plt.colorbar(scatter4, ax=axes[4])
+    
+    # Subplot 6: Vacío o para otra visualización
+    axes[5].axis('off')
+    
+    # Ajustes finales y guardado
+    plt.tight_layout()
+    plt.savefig(ruta_guardado, dpi=100, bbox_inches='tight')                                    # DPI reducido para archivo más pequeño
+    plt.close()
+    
+    print(f"Visualización optimizada guardada: '{ruta_guardado}'")
+    
+    return fig
+```
+
+#### Analizaremos y compararemos los métodos
+
+Aqui vamos a analizar comparativamente los métodos de clustering y su concordancia. Esto es proporcionar un análisis cuantitativo de la performance y similitud entre métodos.
+
+- Retorna: DataFrame con comparativa ordenada por Silhouette Score
+
+```{python}
+
+def analizar_comparativa_metodos(resultados_clustering, metricas):
+
+    print("========== ANÁLISIS COMPARATIVO OPTIMIZADO ==========")
+    
+    # Crear DataFrame comparativo simple
+    comparativa = []
+    for metodo, scores in metricas.items():
+        comparativa.append({
+            'Método': metodo,
+            'Silhouette': f"{scores['silhouette']:.3f}",
+            'Calinski-Harabasz': f"{scores['calinski_harabasz']:.0f}"
+        })
+    
+    df_comparativa = pd.DataFrame(comparativa)
+    df_comparativa = df_comparativa.sort_values('Silhouette', ascending=False)
+    
+    print("Ranking de métodos por Silhouette Score:")
+    print(df_comparativa.to_string(index=False))
+    
+    # Análisis de concordancia entre métodos (usando muestra reducida)
+    metodos = list(resultados_clustering['etiquetas'].keys())
+    
+    print(f"\n========== CONCORDANCIA ENTRE MÉTODOS (muestra de 2000) ==========")
+    
+    # Usar solo muestra para cálculo de concordancia (mejor rendimiento)
+    n_concordancia = min(2000, len(resultados_clustering['etiquetas']['K-means']))
+    indices_concordancia = np.random.choice(
+        len(resultados_clustering['etiquetas']['K-means']), 
+        n_concordancia, 
+        replace=False
+    )
+    
+    from sklearn.metrics import adjusted_rand_score
+    
+    # Calcular matriz de concordancia usando Adjusted Rand Score
+    concordancia = np.zeros((len(metodos), len(metodos)))
+    for i, metodo1 in enumerate(metodos):
+        for j, metodo2 in enumerate(metodos):
+            if i != j:
+                labels1 = resultados_clustering['etiquetas'][metodo1][indices_concordancia]
+                labels2 = resultados_clustering['etiquetas'][metodo2][indices_concordancia]
+                concordancia[i,j] = adjusted_rand_score(labels1, labels2)
+    
+    # Crear heatmap de concordancia
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(concordancia, annot=True, fmt='.3f', 
+                xticklabels=metodos, yticklabels=metodos,
+                cmap='YlOrRd', center=0.5)
+    plt.title('Concordancia entre Métodos (Adjusted Rand Score)')
+    plt.tight_layout()
+    plt.savefig('/home/tnguser/concordancia_metodos.png', dpi=100, bbox_inches='tight')
+    plt.close()
+    
+    print("Heatmap de concordancia guardado")
+    
+    return df_comparativa
+
+```
+
+#### Análisis del clustering y ejecución principal
+
+Esto orquesta el análisis completo de clustering. Coordinamos todos los pasos del clustering desde preparación hasta evaluación.
+
+- Retorna: Diccionario con todos los resultados del análisis de clustering
+
+```{python}
+#| tags: []
+def ejecutar_analisis_clustering_completo(datos, ruta_visualizacion):
+
+    print("Iniciando análisis de clustering optimizado...")
+    
+    resultados = {}
+    
+    # 1. PREPARAR CARACTERÍSTICAS
+    preparacion = preparar_caracteristicas_clustering(datos)
+    resultados['preparacion'] = preparacion
+    
+    # 2. APLICAR ALGORITMOS de clustering
+    resultados_clustering = aplicar_algoritmos_clustering(preparacion['X_scaled'])
+    resultados['clustering'] = resultados_clustering
+    
+    # 3. EVALUAR CALIDAD de los clusters
+    metricas, mejor_metodo = evaluar_calidad_clustering(preparacion['X_scaled'], resultados_clustering)
+    resultados['metricas'] = metricas
+    resultados['mejor_metodo'] = mejor_metodo
+    
+    # 4. VISUALIZAR RESULTADOS
+    fig = visualizar_resultados_clustering(datos, preparacion, resultados_clustering, metricas, ruta_visualizacion)
+    resultados['visualizacion'] = fig
+    
+    # 5. ANÁLISIS COMPARATIVO entre métodos
+    df_comparativa = analizar_comparativa_metodos(resultados_clustering, metricas)
+    resultados['comparativa'] = df_comparativa
+    
+    print("Análisis de clustering completado exitosamente")
+    
+    return resultados  # Diccionario completo con análisis de clustering
+```
+
+Finalmente, tenemos una celda para ejecutar en orden todo lo anterior.
+
+- Silhouette Score: ~0.7: Fuerte estructura de clusters, 0.5-0.7: Estructura razonable y <0.5: Estructura débil.
+- Calinski-Harabasz: Mayor valor indica clusters más densos y bien separados.
+
+```{python}
+# EJECUCIÓN PRINCIPAL OPTIMIZADA
+try:
+    print("Iniciando análisis optimizado para ahorrar memoria...")
+    ruta_clustering = '/home/tnguser/AClustering.png'
+    resultados_clustering = ejecutar_analisis_clustering_completo(datos, ruta_clustering)
+
+    if resultados_clustering:
+        mejor_metodo = resultados_clustering['mejor_metodo']
+        print(f"\n========== RESUMEN FINAL OPTIMIZADO ==========")
+        print(f"Mejor método: {mejor_metodo}")
+        print(f"Silhouette Score: {resultados_clustering['metricas'][mejor_metodo]['silhouette']:.3f}")
+        
+except MemoryError as e:
+    print(f"Error de memoria: {e}")
+    print("Intentando con configuración más agresiva...")
+    
+    # Configuración de emergencia - usar muestras más pequeñas
+    print("Usando configuración de emergencia con muestras muy pequeñas...")
+    
+except Exception as e:
+    print(f"Error inesperado: {e}")
+```
+
+#### Output
+
+Aquí obtendremos:
+
+- Datos para el clustering
+- Características preparadas
+- Estadísticas de la muestra válida
+
+
+|  |  |
+|:------|:-----:|
+|   Muestra total de galaxias:  |  54,625  |
+|   Muestra clustering:  |  38,245  |
+|   Dimensiones:  |  (38245, 3)  |
+|   Muestra clustering jerárquico (muchos recursos):  |  10000  |
+
+|  Método | Silhouette | Calinski-Harabasz |
+|:------|:-----:|:-----:|
+|   KNN  |  0.413  | 27644 |
+|   K-means  |  0.413  | 27671 |
+|   DBSCAN  |  0.289  | 20 |
+|   GMM  |  0.346  | 2713 |
+|   Jerárquico  |  0.400  | 26749 |
+
+|  |  |
+|:------|:-----:|
+|   Mejor método no supervisado:  |  KNN  |
+
+![Diagrama AClustering.png](AClustering.png)
+
+### 7. Visualización de 4 galaxias 
+
+Podemos, además, visualizar algunas de las galaxias que estamos analizando.
+
+#### Mostramos las galaxias disponibles
+
+Con esto vamos a mostrar la información básica de las primeras n galaxias disponibles en la muestra que tomamos hasta aqui. Queremos proporcionar una vista previa de los datos para seleccionar galaxias interesantes
+
+- Retorna: None (solo imprime información)
+
+```{python}
+#| tags: []
+def mostrar_galaxias_disponibles(datos, n=10):
+
+    print(f"\n=== PRIMERAS {n} GALAXIAS DISPONIBLES ===")
+    for i in range(min(n, len(datos['mass_stars']))):
+        tipo = "Activa" if datos['sSFR'][i] > sSFR_quenching else "Pasiva"
+        print(f"ID {i}: Masa={datos['mass_stars'][i]:.2e} M☉, "
+              f"SFR={datos['sfr'][i]:.3f}, sSFR={datos['sSFR'][i]:.2e}, Tipo={tipo}")
+```
+
+#### Visualizar en el plano xy
+
+Aquí visualizaremos una galaxia específica en alta resolución usando partículas de estrellas. Esto es crear imágenes profesionales de galaxias individuales para análisis cualitativo.
+
+- Retorna: Ruta del archivo de imagen guardado, o None si hay error
+
+```{python}
+#| tags: []
+def visualizar_galaxia_xy_alta_resolucion(galaxy_id, datos, base_path, snap_num, tamaño_celda=0.2, resolución=500):
+
+    # ==============================================
+    # BLOQUE 1: VERIFICACIÓN INICIAL
+    # ==============================================
+    print("Verificando ID y datos básicos...")
+    
+    if galaxy_id >= len(datos['mass_stars']):
+        print(f"ERROR: ID {galaxy_id} fuera de rango. Máximo ID: {len(datos['mass_stars'])-1}")
+        return None
+    
+    # Obtener información básica de la galaxia
+    masa_estelar = datos['mass_stars'][galaxy_id]
+    sfr = datos['sfr'][galaxy_id] 
+    sSFR = datos['sSFR'][galaxy_id]
+    tipo_galaxia = "Activa" if sSFR > sSFR_quenching else "Pasiva"
+    
+    print(f"Galaxia ID {galaxy_id} encontrada")
+    print(f"   • Tipo: {tipo_galaxia}")
+    print(f"   • Masa estelar: {masa_estelar:.2e} M☉")
+    print(f"   • SFR: {sfr:.3f} M☉/año")
+    print(f"   • sSFR: {sSFR:.2e} año⁻¹")
+    
+    # ==============================================
+    # BLOQUE 2: CARGA DE PARTÍCULAS
+    # ==============================================
+    print("Cargando partículas de estrellas...")
+    
+    try:
+        # Cargar partículas usando la API de Illustris
+        subhalo_id = galaxy_id                                                                                            # En Illustris, galaxy_id = subhalo_id en el snapshot
+        
+        # Cargar coordenadas de partículas de estrellas para este subhalo
+        pos = il.snapshot.loadSubhalo(base_path, snap_num, subhalo_id, 'stars', fields=['Coordinates'])
+        
+        if len(pos) == 0:
+            print(f"No se encontraron partículas de estrellas para ID {galaxy_id}")
+            return None
+            
+        print(f" - Partículas cargadas: {len(pos)}")
+        
+    except Exception as e:
+        print(f"Error cargando partículas: {e}")
+        print("Posibles soluciones:")
+        print("   - Verificar que el ID existe en el snapshot")
+        print("   - Verificar permisos de acceso a los datos")
+        print("   - El subhalo podría no tener partículas de estrellas")
+        return None
+    
+    # ==============================================
+    # BLOQUE 3: PROCESAMIENTO DE COORDENADAS
+    # ==============================================
+    print("Procesando coordenadas...")
+    
+    # Convertir a kpc físico (Illustris usa h=0.6774)
+    pos_kpc = pos / 0.6774  # 1 unidad = 1e3 kpc/h, h=0.6774
+    
+    # Calcular centro usando mediana (robusto a outliers)
+    centro = np.median(pos_kpc, axis=0)
+    pos_centrado = pos_kpc - centro
+    
+    print(f" - Coordenadas centradas. Centro en: {centro}")
+    
+    # ==============================================
+    # BLOQUE 4: PREPARACIÓN PARA VISUALIZACIÓN
+    # ==============================================
+    print("Preparando visualización...")
+    
+    # Extraer coordenadas X e Y para proyección 2D
+    x = pos_centrado[:, 0]
+    y = pos_centrado[:, 1]
+    
+    # Filtrar partículas dentro de 30 kpc para mejor visualización
+    radio_max = 30
+    mascara = (np.abs(x) < radio_max) & (np.abs(y) < radio_max)
+    x_filtrado = x[mascara]
+    y_filtrado = y[mascara]
+    
+    print(f" - Partículas para visualización: {len(x_filtrado)}/{len(x)}")
+    
+    if len(x_filtrado) == 0:
+        print("No hay partículas dentro del rango de visualización")
+        return None
+    
+    # ==============================================
+    # BLOQUE 5: CREACIÓN DEL GRÁFICO
+    # ==============================================
+    print("Creando gráfico...")
+    
+    # Crear figura con fondo negro (estilo astronómico profesional)
+    fig, ax = plt.subplots(1, 1, figsize=(12, 10))
+    fig.patch.set_facecolor('black')
+    ax.set_facecolor('black')
+    
+    # Crear histograma 2D para densidad de partículas
+    rango = [[-radio_max, radio_max], [-radio_max, radio_max]]
+    histograma, xedges, yedges = np.histogram2d(
+        x_filtrado, y_filtrado, 
+        bins=resolución, 
+        range=rango,
+        density=True
+    )
+    
+    # Suavizar para mejor visualización (filtro gaussiano)
+    from scipy.ndimage import gaussian_filter
+    histograma_suavizado = gaussian_filter(histograma, sigma=1)
+    
+    # Mostrar imagen con mapa de colores 'inferno'
+    im = ax.imshow(
+        histograma_suavizado.T, 
+        extent=[-radio_max, radio_max, -radio_max, radio_max],
+        origin='lower',
+        cmap='inferno',
+        aspect='equal'
+    )
+    
+    # ==============================================
+    # BLOQUE 6: PERSONALIZACIÓN FINAL
+    # ==============================================
+    print("Personalizando gráfico...")
+    
+    # Barra de color profesional
+    cbar = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar.set_label('Densidad de Partículas', rotation=270, labelpad=20, color='white', fontsize=12)
+    cbar.ax.yaxis.set_tick_params(color='white')
+    plt.setp(plt.getp(cbar.ax.axes, 'yticklabels'), color='white')
+    
+    # Círculo de referencia (10 kpc) para escala
+    circulo = plt.Circle((0, 0), 10, fill=False, color='cyan', linestyle='--', linewidth=2)
+    ax.add_patch(circulo)
+    ax.text(0, 11, '10 kpc', color='cyan', ha='center', fontsize=12, weight='bold')
+    
+    # Configurar ejes con estilo profesional
+    ax.set_xlabel('X [kpc]', fontsize=14, color='white')
+    ax.set_ylabel('Y [kpc]', fontsize=14, color='white')
+    ax.tick_params(colors='white')
+    
+    # Título informativo con color según tipo de galaxia
+    color_titulo = "blue" if tipo_galaxia == "Activa" else "red"
+    ax.set_title(
+        f'GALAXIA {tipo_galaxia.upper()} - ID {galaxy_id}\n'
+        f'Masa: {masa_estelar:.2e} M☉ | SFR: {sfr:.3f} M☉/año',
+        fontsize=16,
+        color=color_titulo,
+        weight='bold',
+        pad=20
+    )
+    
+    # Cuadrícula sutil para referencia
+    ax.grid(True, alpha=0.2, linestyle='--', color='white')
+    
+    # ==============================================
+    # BLOQUE 7: GUARDADO Y RESULTADO
+    # ==============================================
+    print("Guardando imagen...")
+    
+    # Crear nombre de archivo descriptivo
+    tipo = "activa" if sSFR > sSFR_quenching else "pasiva"
+    nombre_archivo = f"/home/tnguser/galaxia_{tipo}_ID{galaxy_id}_HD.png"
+    
+    # Guardar con alta calidad y fondo negro
+    plt.savefig(
+        nombre_archivo, 
+        dpi=150, 
+        bbox_inches='tight', 
+        facecolor='black',
+        edgecolor='none'
+    )
+    plt.close()
+    
+    print(f" IMAGEN GUARDADA: {nombre_archivo}")
+    print(f" RESUMEN FINAL:")
+    print(f"   • Partículas totales: {len(pos)}")
+    print(f"   • Partículas mostradas: {len(x_filtrado)}") 
+    print(f"   • Radio de visualización: ±{radio_max} kpc")
+    print(f"   • Resolución: {resolución}×{resolución} píxeles")
+    
+    return nombre_archivo                                                                                                 # Retorna ruta del archivo guardado
+```
+
+#### Visualizar por id
+
+Orquestamos la visualización de múltiples galaxias en secuencia. Aquí vamos a procesar automáticamente una lista de galaxias y generar sus imágenes.
+
+- Retorna: Lista de rutas de archivos guardados exitosamente
+
+```{python}
+#| tags: []
+def visualizar_galaxias_por_ids(ids_galaxias, datos, base_path, snap_num):
+
+    archivos_guardados = []
+    
+    for i, galaxy_id in enumerate(ids_galaxias, 1):
+        print(f"\n[{i}/{len(ids_galaxias)}] Procesando galaxia ID {galaxy_id}...")
+        
+        archivo = visualizar_galaxia_xy_alta_resolucion(
+            galaxy_id=galaxy_id,
+            datos=datos,
+            base_path=base_path,
+            snap_num=snap_num,
+            resolución=400  # Resolución moderada para ahorrar memoria
+        )
+        
+        if archivo:
+            archivos_guardados.append(archivo)
+        else:
+            print(f"No se pudo visualizar galaxia ID {galaxy_id}")
+    
+    print(f"========== VISUALIZACIÓN COMPLETADA ==========")
+    print(f"Archivos guardados: {len(archivos_guardados)}/{len(ids_galaxias)}")
+    for archivo in archivos_guardados:
+        print(f"{archivo}")
+    
+    return archivos_guardados  # Lista de rutas de imágenes creadas
+```
+
+#### Ejecución principal 
+
+Esto no es más que ejecutar todo lo anterior.
+
+```{python}
+#| tags: []
+# VERIFICACIÓN INICIAL DE DATOS DISPONIBLES
+print("=== VERIFICACIÓN INICIAL ===")
+print(f"Total de galaxias en datos: {len(datos['mass_stars'])}")
+print(f"IDs disponibles: 0 a {len(datos['mass_stars'])-1}")
+
+# Mostrar primeras galaxias disponibles para referencia
+mostrar_galaxias_disponibles(datos)
+
+# EJECUCIÓN PRINCIPAL - Visualizar galaxias específicas
+ids_prueba = [1, 3, 4, 5]  # IDs para probar (pueden cambiarse)
+
+try:
+    archivos = visualizar_galaxias_por_ids(ids_prueba, datos, base_path, snap_num)
+    
+    if archivos:
+        print(f"¡ÉXITO!")
+    else:
+        print("No se crearon imágenes")
+        
+except Exception as e:
+    print(f"ERROR CRÍTICO: {e}")
+    print("Sugerencias:")
+    print("   - Verifica que los datos de Illustris estén accesibles")
+    print("   - Revisa que los IDs existan en el snapshot")
+    print("   - Verifica los permisos de escritura en /home/tnguser/")
+```
+
+#### Output
+
+![Densidad de Partículas.png](Densidad_part%C3%ADculas.png)
+
+### 8. Análisis de Clustering
+
+#### Configuración inicial para el análisis
+
+```{python}
+#| tags: []
+# Configuración para el análisis
+n_splits = 5                                                                               # Número de folds para validación cruzada
+random_state = 42
+```
+
+#### Preparamos los datos para las clasificaciones
+
+Preparamos los datos para clasificación supervisada con etiquetas binarias. Crearemos una matriz de características y vector objetivo para entrenar modelos de ML.
+
+- Retorna: Diccionario con datos preparados para clasificación
+
+```{python}
+
+def preparar_datos_clasificacion(datos, sSFR_quenching):
+    """Prepara datos para clasificación SIN log_sSFR en características"""
+    
+    # Filtrar solo datos con sSFR > 0 para consistencia
+    mask_valido = datos['sSFR'] > 0
+    n_valido = np.sum(mask_valido)
+    
+    print(f"Datos válidos para clasificación: {n_valido:,} galaxias")
+    
+    # SOLO 3 CARACTERÍSTICAS VÁLIDAS (sin log_sSFR)
+    X_clas = np.column_stack([
+        np.log10(datos['mass_stars'][mask_valido]),        # log masa estelar
+        np.log10(datos['halo_mass'][mask_valido]),         # log masa halo
+        np.log10(datos['halfmass_rad_stars'][mask_valido] + 1e-6)  # log radio
+    ])
+    
+    # Crear etiquetas binarias basadas en el threshold de quenching (ESTE ES EL TARGET)
+    # 1 = galaxia activa (sSFR > umbral), 0 = galaxia pasiva (sSFR <= umbral)
+    y_clas = (datos['sSFR'][mask_valido] > sSFR_quenching).astype(int)
+    
+    # SOLO 3 NOMBRES DE CARACTERÍSTICAS
+    feature_names = ['log_mass_stars', 'log_halo_mass', 'log_halfmass_rad']
+    
+    # Estandarizar características (media=0, varianza=1) para mejor performance
+    from sklearn.preprocessing import StandardScaler
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X_clas)
+    
+    # Estadísticas de las clases para verificar balance
+    n_activas = np.sum(y_clas == 1)
+    n_pasivas = np.sum(y_clas == 0)
+    
+    print(f"Distribución de clases (basada en sSFR clásico):")
+    print(f"  Galaxias activas: {n_activas:,} ({n_activas/len(y_clas)*100:.1f}%)")
+    print(f"  Galaxias pasivas: {n_pasivas:,} ({n_pasivas/len(y_clas)*100:.1f}%)")
+    print("Características: masa, halo, radio (sin sSFR para evitar data leakage)")
+    
+    return {
+        'X_scaled': X_scaled,          # Matriz de características estandarizada (3 features)
+        'y': y_clas,                   # Vector de etiquetas (1=activa, 0=pasiva)
+        'feature_names': feature_names, # Nombres de las características (3)
+        'scaler': scaler,              # Objeto scaler para transformaciones
+        'mask_valido': mask_valido     # Máscara de datos utilizados
+    }
+
+```
+
+#### Aplicación de los métodos (supervisados)
+
+Aplicamos múltiples métodos de clasificación supervisada con validación cruzada. Esto es comparar el rendimiento de diferentes algoritmos para predecir quenching.
+
+- Retorna: Diccionario con modelos entrenados, scores e importancias
+
+Aquí aplicaremos varios algoritmos supervisados:
+
+- **Random Forest** : Árboles de decisión.
+- **Extra Trees** : RF más aleatorio.
+- **LDA** : Encuentra proyección lineal que maximiza separación entre clases.
+
+
+```{python}
+#| tags: []
+def aplicar_metodos_clasificacion(X, y, random_state=42, n_splits=5):
+
+    print("Aplicando métodos de clasificación...")
+    
+    # Definir los métodos de clasificación con parámetros optimizados
+    metodos = {
+        'Random Forest': RandomForestClassifier(
+            n_estimators=100,                                                               # 100 árboles en el bosque
+            random_state=random_state,
+            max_depth=10,                                                                   # Limitar profundidad para evitar overfitting
+            n_jobs=-1                                                                       # Usar todos los cores disponibles
+        ),
+        'Extra Trees': ExtraTreesClassifier(
+            n_estimators=100,                                                               # 100 árboles extremadamente aleatorios
+            random_state=random_state,
+            max_depth=10,                                                                   # Profundidad limitada
+            n_jobs=-1                                                                       # Paralelización
+        ),
+        'LDA': LinearDiscriminantAnalysis()                                                 # Análisis Discriminante Lineal (sin parámetros críticos)
+    }
+    
+    # Configurar validación cruzada estratificada (mantiene proporción de clases)
+    cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    
+    # Almacenar resultados
+    resultados = {
+        'metodos': metodos,                                                                 # Diccionario de modelos
+        'scores_cv': {},                                                                    # Scores de validación cruzada por método
+        'scores_test': {},                                                                  # Reservado para scores de test (si se usara)
+        'importancias': {}                                                                  # Importancia de características por método
+    }
+    
+    # Evaluar cada método con validación cruzada
+    for nombre, modelo in metodos.items():
+        print(f"  Evaluando {nombre}...")
+        
+        # Validación cruzada con métrica de exactitud
+        scores = cross_val_score(modelo, X, y, cv=cv, scoring='accuracy', n_jobs=-1)
+        resultados['scores_cv'][nombre] = scores
+        
+        # Entrenar en todos los datos para obtener importancias y modelo final
+        modelo.fit(X, y)
+        resultados['metodos'][nombre] = modelo
+        
+        # Obtener importancias si el método las tiene
+        if hasattr(modelo, 'feature_importances_'):
+            # Random Forest y Extra Trees tienen feature_importances_
+            resultados['importancias'][nombre] = modelo.feature_importances_
+        elif hasattr(modelo, 'coef_'):
+            # LDA tiene coeficientes (tomamos valor absoluto como medida de importancia)
+            resultados['importancias'][nombre] = np.abs(modelo.coef_[0])
+    
+    return resultados
+```
+
+#### Visualizar la comparativa de la clasificación entre métodos
+
+Creamos las visualizaciones comparativas de los métodos de clasificación. Aquí lo que haremos es mostrar gráficamente el rendimiento y características importantes de cada modelo.
+
+- Retorna: Tupla (figura, DataFrame con resumen estadístico)
+
+```{python}
+
+def preparar_datos_clasificacion(datos, sSFR_quenching):
+
+    # Filtrar solo datos con sSFR > 0 para consistencia
+    mask_valido = datos['sSFR'] > 0
+    n_valido = np.sum(mask_valido)
+    
+    print(f"Datos válidos para clasificación: {n_valido:,} galaxias")
+    
+    # SOLO 3 CARACTERÍSTICAS VÁLIDAS (sin log_sSFR)
+    X_clas = np.column_stack([
+        np.log10(datos['mass_stars'][mask_valido]),        # log masa estelar
+        np.log10(datos['halo_mass'][mask_valido]),         # log masa halo
+        np.log10(datos['halfmass_rad_stars'][mask_valido] + 1e-6)  # log radio
+    ])
+    
+    # Crear etiquetas binarias basadas en el threshold de quenching (ESTE ES EL TARGET)
+    # 1 = galaxia activa (sSFR > umbral), 0 = galaxia pasiva (sSFR <= umbral)
+    y_clas = (datos['sSFR'][mask_valido] > sSFR_quenching).astype(int)
+    
+    # SOLO 3 NOMBRES DE CARACTERÍSTICAS
+    feature_names = ['log_mass_stars', 'log_halo_mass', 'log_halfmass_rad']
+    
+    # Estandarizar características (media=0, varianza=1) para mejor performance
+    from sklearn.preprocessing import StandardScaler
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X_clas)
+    
+    # Estadísticas de las clases para verificar balance
+    n_activas = np.sum(y_clas == 1)
+    n_pasivas = np.sum(y_clas == 0)
+    
+    print(f"Distribución de clases (basada en sSFR clásico):")
+    print(f"  Galaxias activas: {n_activas:,} ({n_activas/len(y_clas)*100:.1f}%)")
+    print(f"  Galaxias pasivas: {n_pasivas:,} ({n_pasivas/len(y_clas)*100:.1f}%)")
+    print("Características: masa, halo, radio (sin sSFR para evitar data leakage)")
+    
+    return {
+        'X_scaled': X_scaled,          # Matriz de características estandarizada (3 features)
+        'y': y_clas,                   # Vector de etiquetas (1=activa, 0=pasiva)
+        'feature_names': feature_names, # Nombres de las características (3)
+        'scaler': scaler,              # Objeto scaler para transformaciones
+        'mask_valido': mask_valido     # Máscara de datos utilizados
+    }
+
+```
+
+#### Analizamos los métodos individualmente
+
+Vamos a analizar en detalle cada método de clasificación con métricas adicionales. Esto es, roporcionar evaluación exhaustiva de cada clasificador.
+
+- Retorna: Diccionario con análisis detallado por método
+
+```{python}
+
+def analizar_metodos_individualmente(resultados_clas, X, y, feature_names):
+
+
+    analisis_detallado = {}
+    
+    for nombre, modelo in resultados_clas['metodos'].items():
+        
+        # Predicciones del modelo entrenado
+        y_pred = modelo.predict(X)
+        
+        # Métricas adicionales de evaluación
+        from sklearn.metrics import precision_score, recall_score, f1_score, confusion_matrix
+        
+        precision = precision_score(y, y_pred, average='weighted')
+        recall = recall_score(y, y_pred, average='weighted')
+        f1 = f1_score(y, y_pred, average='weighted')
+        accuracy = accuracy_score(y, y_pred)
+        
+        # Matriz de confusión para análisis de errores
+        cm = confusion_matrix(y, y_pred)
+        
+        # Almacenar resultados detallados
+        analisis_detallado[nombre] = {
+            'precision': precision,    # Exactitud en predicciones positivas
+            'recall': recall,          # Capacidad de encontrar todos los positivos
+            'f1_score': f1,            # Media armónica de precision y recall
+            'accuracy': accuracy,      # Exactitud general
+            'confusion_matrix': cm,    # Matriz de confusión
+            'predictions': y_pred      # Predicciones para análisis posterior
+        }
+        
+        # Reporte de clasificación por método
+        print(f"    Exactitud: {accuracy:.4f}")
+        print(f"    Precisión: {precision:.4f}")
+        print(f"    Recall: {recall:.4f}")
+        print(f"    F1-Score: {f1:.4f}")
+    
+    return analisis_detallado
+```
+
+#### Ejecutamos el análisis completo
+
+Orquestamos el análisis completo de clasificación supervisada. Vamos a coordinar todos los pasos desde preparación hasta evaluación detallada.
+
+- Retorna: Diccionario con todos los resultados de clasificación
+
+```{python}
+#| tags: []
+def ejecutar_analisis_clasificacion_completo(datos, sSFR_quenching, ruta_guardado):
+    
+    print("========== INICIANDO ANÁLISIS DE CLASIFICACIÓN COMPLETO ==========")
+    
+    try:
+        # 1. PREPARAR DATOS para clasificación
+        preparacion = preparar_datos_clasificacion(datos, sSFR_quenching)
+        
+        # 2. APLICAR MÉTODOS de clasificación con validación cruzada
+        resultados_clas = aplicar_metodos_clasificacion(
+            preparacion['X_scaled'], 
+            preparacion['y'],
+            n_splits=n_splits,
+            random_state=random_state
+        )
+        
+        # 3. VISUALIZAR resultados comparativos
+        fig_comparativa, df_resumen = visualizar_comparativa_clasificacion(
+            resultados_clas, 
+            preparacion['feature_names'],
+            ruta_guardado
+        )
+        
+        # 4. ANÁLISIS INDIVIDUAL detallado de cada método
+        analisis_detallado = analizar_metodos_individualmente(
+            resultados_clas,
+            preparacion['X_scaled'],
+            preparacion['y'],
+            preparacion['feature_names']
+        )
+        
+        print("\n========== RESUMEN FINAL - CLASIFICACIÓN ==========")
+        print("Rendimiento de los métodos (Exactitud media en validación cruzada):")
+        for metodo, scores in resultados_clas['scores_cv'].items():
+            print(f"  {metodo:15}: {np.mean(scores):.4f} ± {np.std(scores):.4f}")
+        
+        # Determinar mejor método basado en exactitud media
+        mejor_metodo = max(resultados_clas['scores_cv'].items(), 
+                          key=lambda x: np.mean(x[1]))[0]
+        mejor_score = np.mean(resultados_clas['scores_cv'][mejor_metodo])
+        
+        print(f"\nMejor método: {mejor_metodo} (Exactitud: {mejor_score:.4f})")
+        
+        return {
+            'preparacion': preparacion,                   # Datos preparados
+            'resultados_clasificacion': resultados_clas,  # Resultados de clasificación
+            'analisis_detallado': analisis_detallado,     # Análisis detallado por método
+            'figura_comparativa': fig_comparativa,        # Figura con comparativas
+            'resumen_estadistico': df_resumen             # DataFrame con resumen
+        }
+        
+    except Exception as e:
+        print(f"Error en el análisis de clasificación: {e}")
+        print("Intentando con configuración más conservadora...")
+        
+        # Configuración de emergencia con menos estimadores
+        return ejecutar_analisis_clasificacion_conservador(datos, sSFR_quenching, ruta_guardado)
+
+def ejecutar_analisis_clasificacion_conservador(datos, sSFR_quenching, ruta_guardado):
+
+    print("Ejecutando análisis de clasificación CONSERVADOR...")
+    
+    # Preparar datos (misma función que versión completa)
+    preparacion = preparar_datos_clasificacion(datos, sSFR_quenching)
+    
+    # Métodos más simples y eficientes (menos estimadores, menos profundidad)
+    metodos = {
+        'Random Forest': RandomForestClassifier(
+            n_estimators=50,       # Menos árboles
+            random_state=random_state,
+            max_depth=5,           # Menos profundidad
+            n_jobs=-1
+        ),
+        'Extra Trees': ExtraTreesClassifier(
+            n_estimators=50,       # Menos árboles
+            random_state=random_state,
+            max_depth=5,           # Menos profundidad
+            n_jobs=-1
+        ),
+        'LDA': LinearDiscriminantAnalysis()  # Sin cambios (ya es eficiente)
+    }
+    
+    # Solo 3 folds para validación cruzada (menos computacional)
+    cv = StratifiedKFold(n_splits=3, shuffle=True, random_state=random_state)
+    
+    resultados_clas = {'scores_cv': {}, 'metodos': {}, 'importancias': {}}
+    
+    for nombre, modelo in metodos.items():
+        print(f"  Evaluando {nombre} (conservador)...")
+        scores = cross_val_score(modelo, preparacion['X_scaled'], preparacion['y'], 
+                               cv=cv, scoring='accuracy', n_jobs=-1)
+        resultados_clas['scores_cv'][nombre] = scores
+        
+        # Entrenar modelo final
+        modelo.fit(preparacion['X_scaled'], preparacion['y'])
+        resultados_clas['metodos'][nombre] = modelo
+        
+        # Obtener importancias si están disponibles
+        if hasattr(modelo, 'feature_importances_'):
+            resultados_clas['importancias'][nombre] = modelo.feature_importances_
+    
+    # Visualización simple (solo boxplot de scores)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    scores_data = []
+    for metodo, scores in resultados_clas['scores_cv'].items():
+        for score in scores:
+            scores_data.append({'Método': metodo, 'Exactitud': score})
+    
+    df_scores = pd.DataFrame(scores_data)
+    sns.boxplot(data=df_scores, x='Método', y='Exactitud', ax=ax)
+    ax.set_title('Comparación de Métodos - Análisis Conservador')
+    plt.xticks(rotation=45)
+    plt.tight_layout()
+    plt.savefig(ruta_guardado, dpi=100, bbox_inches='tight')
+    plt.close()
+    
+    print("Análisis conservador completado")
+    
+    return {
+        'preparacion': preparacion,
+        'resultados_clasificacion': resultados_clas,
+        'figura_comparativa': fig
+    }
+```
+
+#### Funciones de diagnóstico
+
+```{python}
+
+def analizar_overfitting_simple(resultados_clasificacion, preparacion):
+    """Análisis de overfitting simplificado"""
+    from sklearn.model_selection import cross_val_score
+    
+    X, y = preparacion['X_scaled'], preparacion['y']
+    
+    scores = {}
+    print("Analizando overfitting...")
+    for nombre, modelo in resultados_clasificacion['resultados_clasificacion']['metodos'].items():
+        # Score en entrenamiento
+        train_score = modelo.score(X, y)
+        
+        # Score en validación cruzada con menos folds para ahorrar memoria
+        cv_scores = cross_val_score(modelo, X, y, cv=3, scoring='accuracy', n_jobs=1)
+        cv_mean = np.mean(cv_scores)
+        
+        scores[nombre] = {
+            'train_score': train_score,
+            'cv_score': cv_mean,
+            'overfitting_gap': train_score - cv_mean
+        }
+        print(f"  {nombre}: Train={train_score:.4f}, CV={cv_mean:.4f}")
+    
+    return scores
+
+def plot_confusion_matrices_simple(resultados_clasificacion, preparacion):
+    """Matrices de confusión simplificadas"""
+    from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+    
+    X, y = preparacion['X_scaled'], preparacion['y']
+    modelos = resultados_clasificacion['resultados_clasificacion']['metodos']
+    
+    # Usar solo 2 modelos por gráfico para ahorrar memoria
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    axes = axes.ravel()
+    
+    for idx, (nombre, modelo) in enumerate(list(modelos.items())[:2]):
+        y_pred = modelo.predict(X)
+        cm = confusion_matrix(y, y_pred)
+        disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=['Pasiva', 'Activa'])
+        disp.plot(ax=axes[idx], cmap='Blues', values_format='d')
+        axes[idx].set_title(f'Confusión - {nombre}')
+    
+    plt.tight_layout()
+    plt.savefig('/home/tnguser/confusion_simple.png', dpi=100, bbox_inches='tight')
+    plt.close()
+
+def plot_feature_importance_simple(resultados_clasificacion, feature_names):
+    """Importancia de características simplificada"""
+    modelos = resultados_clasificacion['resultados_clasificacion']['metodos']
+    
+    # Solo Random Forest para el análisis de importancia
+    if 'Random Forest' in modelos:
+        modelo = modelos['Random Forest']
+        if hasattr(modelo, 'feature_importances_'):
+            importancias = modelo.feature_importances_
+            indices = np.argsort(importancias)[::-1]
+            
+            plt.figure(figsize=(10, 5))
+            plt.bar(range(len(importancias)), importancias[indices], color='skyblue', alpha=0.7)
+            plt.title('Importancia de Características - Random Forest')
+            plt.xticks(range(len(importancias)), [feature_names[i] for i in indices], rotation=45)
+            plt.ylabel('Importancia')
+            plt.grid(True, alpha=0.3)
+            plt.tight_layout()
+            plt.savefig('/home/tnguser/feature_importance_simple.png', dpi=100, bbox_inches='tight')
+            plt.close()
+            print("  - Importancia de características guardada")
+
+def analizar_errores_simple(resultados_clasificacion, datos, preparacion):
+    """Análisis de errores simplificado"""
+    X, y = preparacion['X_scaled'], preparacion['y']
+    log_mass = np.log10(datos['mass_stars'][preparacion['mask_valido']])
+    
+    # Solo analizar el mejor modelo
+    mejor_modelo_nombre = list(resultados_clasificacion['resultados_clasificacion']['metodos'].keys())[0]
+    modelo = resultados_clasificacion['resultados_clasificacion']['metodos'][mejor_modelo_nombre]
+    
+    y_pred = modelo.predict(X)
+    errores = y_pred != y
+    
+    plt.figure(figsize=(10, 6))
+    plt.hist([log_mass[~errores], log_mass[errores]], 
+             bins=20, alpha=0.7, label=['Correcto', 'Error'], 
+             color=['green', 'red'], stacked=True)
+    plt.xlabel('log Masa Estelar [M☉]')
+    plt.ylabel('Frecuencia')
+    plt.title(f'Distribución de Errores - {mejor_modelo_nombre}')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig('/home/tnguser/errores_simple.png', dpi=100, bbox_inches='tight')
+    plt.close()
+    print(f"  - Análisis de errores para {mejor_modelo_nombre} completado")
+
+def ejecutar_diagnostico_ligero(resultados_clasificacion, datos, preparacion):
+    """
+    Análisis de diagnóstico optimizado para bajo consumo de memoria
+    """
+    print("\n" + "="*50)
+    print("DIAGNÓSTICO OPTIMIZADO")
+    print("="*50)
+    
+    try:
+        # 1. Análisis de Overfitting (más ligero)
+        print("\n1. ANALIZANDO SOBREAJUSTE...")
+        scores_overfitting = analizar_overfitting_simple(resultados_clasificacion, preparacion)
+        
+        # 2. Matriz de Confusión (solo 2 modelos)
+        print("\n2. MATRICES DE CONFUSIÓN...")
+        plot_confusion_matrices_simple(resultados_clasificacion, preparacion)
+        
+        # 3. Importancia de Características (solo RF)
+        print("\n3. IMPORTANCIA DE CARACTERÍSTICAS...")
+        plot_feature_importance_simple(resultados_clasificacion, preparacion['feature_names'])
+        
+        # 4. Análisis de Errores (solo mejor modelo)
+        print("\n4. ANÁLISIS DE ERRORES...")
+        analizar_errores_simple(resultados_clasificacion, datos, preparacion)
+        
+        print("Diagnóstico completado (versión ligera)")
+        
+        # Resumen final
+        print("\n" + "="*40)
+        print("RESUMEN DIAGNÓSTICO")
+        print("="*40)
+        for metodo, scores in scores_overfitting.items():
+            gap_status = "OVERFITTING" if scores['overfitting_gap'] > 0.05 else "OK"
+            print(f"{metodo:15}: Train={scores['train_score']:.4f}, "
+                  f"CV={scores['cv_score']:.4f}, Gap={scores['overfitting_gap']:.4f} {gap_status}")
+        
+        return scores_overfitting
+        
+    except Exception as e:
+        print(f"Error en diagnóstico: {e}")
+        return None
+
+# VERIFICACIÓN Y EJECUCIÓN DEL DIAGNÓSTICO
+print("🔍 Verificando variables disponibles...")
+
+# Lista de variables que podrían contener los resultados
+variables_posibles = [
+    'resultados_clasificacion',
+    'clasificacion_resultados', 
+    'resultados_clas',
+    'clasificacion'
+]
+
+variable_encontrada = None
+for var in variables_posibles:
+    if var in globals():
+        variable_encontrada = var
+        print(f"Variable encontrada: {var}")
+        break
+
+if variable_encontrada:
+    resultados = globals()[variable_encontrada]
+    print(f"Ejecutando diagnóstico con variable: {variable_encontrada}")
+    
+    # Verificar la estructura de los resultados
+    if 'preparacion' in resultados:
+        preparacion = resultados['preparacion']
+        print("Estructura de preparación encontrada")
+        
+        diagnostico = ejecutar_diagnostico_ligero(resultados, datos, preparacion)
+        
+    elif 'resultados_clasificacion' in resultados and 'preparacion' in resultados['resultados_clasificacion']:
+        preparacion = resultados['resultados_clasificacion']['preparacion']
+        print("Estructura anidada encontrada")
+        
+        diagnostico = ejecutar_diagnostico_ligero(resultados['resultados_clasificacion'], datos, preparacion)
+    else:
+        print("Estructura de resultados no reconocida")
+        print("Estructura disponible:", list(resultados.keys()) if hasattr(resultados, 'keys') else "No es diccionario")
+        
+else:
+    print("No se encontraron variables de clasificación")
+    print("Variables disponibles en globals():")
+    # Mostrar solo variables que podrían ser relevantes
+    for var in sorted(globals().keys()):
+        if any(keyword in var.lower() for keyword in ['result', 'clasif', 'modelo', 'train']):
+            print(f"  - {var}")
+```
+
+#### Análisis completo
+
+Vamos a ejecutar todo lo anterior.
+
+```{python}
+#| tags: []
+# Ejecutar el análisis completo
+try:
+    print("Iniciando análisis de clasificación con múltiples métodos...")
+    ruta_clasificacion = '/home/tnguser/Comparativa_Clasificacion.png'
+    
+    resultados_clasificacion = ejecutar_analisis_clasificacion_completo(
+        datos, sSFR_quenching, ruta_clasificacion
+    )
+    
+    if resultados_clasificacion:
+        print("Análisis de clasificación completado exitosamente")
+        print(f"Resultados guardados en: {ruta_clasificacion}")
+        
+        # Mostrar resumen final
+        if 'resumen_estadistico' in resultados_clasificacion:
+            print("RESUMEN ESTADÍSTICO:")
+            print(resultados_clasificacion['resumen_estadistico'].to_string(index=False))
+            
+except Exception as e:
+    print(f"Error en el análisis de clasificación: {e}")
+    
+    # Intentar con método conservador como fallback
+    try:
+        ruta_conservador = '/home/tnguser/Comparativa_Clasificacion_Conservador.png'
+        resultados_clasificacion = ejecutar_analisis_clasificacion_conservador(
+            datos, sSFR_quenching, ruta_conservador
+        )
+        print("Análisis conservador completado")
+    except Exception as e2:
+        print(f"Error incluso con método conservador: {e2}")
+```
+
+#### Output
+
+Aquí obtendremos:
+
+- Clasificación de los modelos supervisados
+
+
+|  |  |
+|:------|:-----:|
+|   Datos válidos para clasificación:  |  38,245 galaxias  |
+
+| Método | Media | Desviación | Mínimo | Máximo |
+|:------|:-----:|:-----:|:-----:|:-----:|
+|   Random Forest  |  0.9488  | 0.0008 | 0.9477 | 0.9503 |
+|   Extra Trees  |  0.9469  | 0.0006 | 0.9463 | 0.9480 |
+|   LDA  |  0.9412  | 0.0006 | 0.9401 | 0.9417 |
+
+![Comparativa_Clasificacion.png](Comparativa_Clasificacion.png)
+
+### 9. Definición Integrada de las poblaciones
+
+#### Integramos los resultados de las poblaciones
+
+Integramos los resultados de clustering y clasificación para definir poblaciones robustas. Queremos combinar múltiples métodos (supervisados y no supervisados) para obtener definición más confiable.
+
+- Retorna: Diccionario con todas las definiciones de poblaciones generadas por diferentes métodos
+
+```{python}
+#| tags: []
+def integrar_resultados_poblaciones(datos, resultados_clustering, resultados_clasificacion, sSFR_quenching):
+    print("Integrando resultados de múltiples métodos...")
+    
+    # Preparar máscara base (sSFR > 0) - consistente con análisis anteriores
+    mask_valido = datos['sSFR'] > 0
+    n_valido = np.sum(mask_valido)
+    
+    # Diccionario para almacenar todas las definiciones de poblaciones
+    poblaciones = {
+        'mask_valido': mask_valido,  # Máscara común para todos los métodos
+        'definiciones': {}           # Almacenará las clasificaciones de cada método
+    }
+    
+    # 1. DEFINICIÓN CLÁSICA (Threshold sSFR) - Línea base
+    poblaciones_clasicas = (datos['sSFR'][mask_valido] > sSFR_quenching).astype(int)
+    poblaciones['definiciones']['Clásico (sSFR)'] = poblaciones_clasicas
+    print("   - Definición clásica agregada")
+    
+    # 2. DEFINICIONES POR CLUSTERING (Métodos No Supervisados)
+    if resultados_clustering and 'clustering' in resultados_clustering:
+        print("   Procesando resultados de clustering...")
+        etiquetas_clustering = resultados_clustering['clustering'].get('etiquetas', {})
+        
+        for metodo, etiquetas in etiquetas_clustering.items():
+            try:
+                # Verificar que las etiquetas tengan la longitud correcta
+                if len(etiquetas) == n_valido:
+                    # Para clustering, necesitamos determinar qué cluster corresponde a activas vs pasivas
+                    # Estrategia: asumir que el cluster con mayor sSFR medio son las galaxias activas
+                    unique_labels = np.unique(etiquetas)
+                    if len(unique_labels) >= 2:
+                        sSFR_medio_cluster0 = np.mean(datos['sSFR'][mask_valido][etiquetas == 0])
+                        sSFR_medio_cluster1 = np.mean(datos['sSFR'][mask_valido][etiquetas == 1])
+                        
+                        if sSFR_medio_cluster0 > sSFR_medio_cluster1:
+                            # Cluster 0 son activas, Cluster 1 son pasivas
+                            poblaciones_cluster = etiquetas.copy()
+                        else:
+                            # Cluster 1 son activas, Cluster 0 son pasivas - invertir etiquetas
+                            poblaciones_cluster = 1 - etiquetas
+                        
+                        poblaciones['definiciones'][f'Clustering ({metodo})'] = poblaciones_cluster
+                        print(f"   - Clustering {metodo} agregado")
+                    else:
+                        print(f"   - Clustering {metodo} omitido: solo {len(unique_labels)} cluster(s)")
+                else:
+                    print(f"   - Clustering {metodo} omitido: longitud incorrecta")
+            except Exception as e:
+                print(f"   Error procesando clustering {metodo}: {e}")
+    else:
+        print("   - No hay resultados de clustering disponibles")
+    
+    # 3. DEFINICIONES POR CLASIFICACIÓN (Métodos Supervisados)
+    if resultados_clasificacion and 'resultados_clasificacion' in resultados_clasificacion:
+        print("   Procesando resultados de clasificación...")
+        preparacion = resultados_clasificacion.get('preparacion', {})
+        resultados_clas = resultados_clasificacion['resultados_clasificacion']
+        
+        if 'metodos' in resultados_clas:
+            for metodo, modelo in resultados_clas['metodos'].items():
+                try:
+                    if hasattr(modelo, 'predict') and 'X_scaled' in preparacion:
+                        # Obtener predicciones del modelo entrenado
+                        predicciones = modelo.predict(preparacion['X_scaled'])
+                        if len(predicciones) == n_valido:
+                            poblaciones['definiciones'][f'Clasificación ({metodo})'] = predicciones
+                            print(f"   - Clasificación {metodo} agregada")
+                        else:
+                            print(f"   - Clasificación {metodo} omitida: longitud incorrecta")
+                except Exception as e:
+                    print(f"   Error obteniendo predicciones de {metodo}: {e}")
+    else:
+        print("   - No hay resultados de clasificación disponibles")
+    
+    # 4. DEFINICIÓN POR CONSENSO (Mayoría de métodos) - Solo si hay múltiples métodos
+    if len(poblaciones['definiciones']) > 1:
+        try:
+            # Crear matriz de todas las definiciones para calcular consenso
+            matriz_definiciones = np.column_stack(list(poblaciones['definiciones'].values()))
+            
+            # Consenso por mayoría simple - la clase más votada por los métodos
+            consenso = np.round(np.mean(matriz_definiciones, axis=1)).astype(int)
+            poblaciones['definiciones']['Consenso (Mayoría)'] = consenso
+            print("   - Consenso por mayoría agregado")
+        except Exception as e:
+            print(f"   Error calculando consenso: {e}")
+    
+    print(f"Definiciones de población generadas: {list(poblaciones['definiciones'].keys())}")
+    
+    return poblaciones
+```
+
+#### Analizamos la comparativa de poblaciones
+
+Analizaremos comparativamente las diferentes definiciones de poblaciones. Esto lo haremos para evaluar cómo difieren los métodos en términos de composición y propiedades.
+
+- Retorna: Diccionario con estadísticas comparativas de todas las definiciones
+
+```{python}
+#| tags: []
+def analizar_comparativa_poblaciones(poblaciones, datos, sSFR_quenching):
+
+    mask_valido = poblaciones['mask_valido']
+    resultados_comparativa = {}
+    
+    # Estadísticas para cada definición de población
+    stats_poblaciones = []
+    
+    for nombre, definicion in poblaciones['definiciones'].items():
+        # Contar galaxias activas y pasivas según esta definición
+        n_activas = np.sum(definicion == 1)
+        n_pasivas = np.sum(definicion == 0)
+        total = len(definicion)
+        
+        # Calcular propiedades físicas de cada población según esta definición
+        propiedades = calcular_propiedades_poblaciones(definicion, datos, mask_valido)
+        
+        # Almacenar estadísticas para esta definición
+        stats = {
+            'Método': nombre,
+            'N_Activas': n_activas,
+            'N_Pasivas': n_pasivas,
+            '%_Activas': (n_activas / total) * 100,
+            '%_Pasivas': (n_pasivas / total) * 100,
+            'Masa_Media_Activas': propiedades['masa_media_activas'],
+            'Masa_Media_Pasivas': propiedades['masa_media_pasivas'],
+            'sSFR_Medio_Activas': propiedades['sSFR_medio_activas'],
+            'sSFR_Medio_Pasivas': propiedades['sSFR_medio_pasivas']
+        }
+        
+        stats_poblaciones.append(stats)
+    
+    # Crear DataFrame comparativo
+    df_comparativa = pd.DataFrame(stats_poblaciones)
+    resultados_comparativa['dataframe'] = df_comparativa
+    
+    return resultados_comparativa  # Diccionario con DataFrame comparativo
+```
+
+#### Calculamos las propiedades de las poblaciones
+
+Vamos a calcular las propiedades físicas promedio para cada población definida. Esto nos permitirá caracterizar las diferencias físicas entre poblaciones según cada método.
+    Retorna: Diccionario con propiedades medias de activas y pasivas
+
+```{python}
+#| tags: []
+def calcular_propiedades_poblaciones(definicion, datos, mask_valido):
+
+    # Crear máscaras para galaxias activas y pasivas según esta definición
+    mask_activas = definicion == 1
+    mask_pasivas = definicion == 0
+    
+    # Calcular propiedades medias en escala logarítmica (típico en astronomía)
+    propiedades = {
+        'masa_media_activas': np.mean(np.log10(datos['mass_stars'][mask_valido][mask_activas])),
+        'masa_media_pasivas': np.mean(np.log10(datos['mass_stars'][mask_valido][mask_pasivas])),
+        'sSFR_medio_activas': np.mean(np.log10(datos['sSFR'][mask_valido][mask_activas])),
+        'sSFR_medio_pasivas': np.mean(np.log10(datos['sSFR'][mask_valido][mask_pasivas]))
+    }
+    
+    return propiedades
+```
+
+#### Visualizar la comparativa entre nuestras poblaciones
+
+Crearemos la visualización comparativa de todas las definiciones de poblaciones. Mostraremos gráficamente las diferencias entre métodos y su concordancia.
+
+- Retorna: Figura de matplotlib con comparativa completa
+
+```{python}
+#| tags: []
+def visualizar_comparativa_poblaciones(poblaciones, resultados_comparativa, ruta_guardado):
+    mask_valido = poblaciones['mask_valido']
+    df_comparativa = resultados_comparativa['dataframe']
+    
+    # Configurar figura 2x2 para múltiples subplots (LAYOUT ORIGINAL)
+    fig, axes = plt.subplots(2, 2, figsize=(16, 12))
+    
+    metodos = df_comparativa['Método']
+    porcentajes_activas = df_comparativa['%_Activas']
+    
+    # 1. Porcentaje de galaxias activas por método
+    bars = axes[0,0].bar(metodos, porcentajes_activas, color='skyblue', alpha=0.7)
+    axes[0,0].set_title('Porcentaje de Galaxias Activas por Método')
+    axes[0,0].set_ylabel('% Galaxias Activas')
+    axes[0,0].tick_params(axis='x', rotation=45)
+    
+    # Añadir valores numéricos en las barras para precisión
+    for bar, porcentaje in zip(bars, porcentajes_activas):
+        axes[0,0].text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.5,
+                      f'{porcentaje:.1f}%', ha='center', va='bottom', fontsize=9)
+    
+    # 2. Masa estelar media por población y método
+    x_pos = np.arange(len(metodos))
+    width = 0.35  # Ancho de las barras
+    
+    # Barras para masa media de activas y pasivas
+    axes[0,1].bar(x_pos - width/2, df_comparativa['Masa_Media_Activas'], 
+                 width, label='Activas', alpha=0.7, color='lightcoral')
+    axes[0,1].bar(x_pos + width/2, df_comparativa['Masa_Media_Pasivas'], 
+                 width, label='Pasivas', alpha=0.7, color='lightseagreen')
+    axes[0,1].set_title('Masa Estelar Media por Población y Método')
+    axes[0,1].set_ylabel('log Masa Estelar Media')
+    axes[0,1].set_xticks(x_pos)
+    axes[0,1].set_xticklabels(metodos, rotation=45)
+    axes[0,1].legend()
+    
+    # 3. sSFR medio por población y método
+    axes[1,0].bar(x_pos - width/2, df_comparativa['sSFR_Medio_Activas'], 
+                 width, label='Activas', alpha=0.7, color='lightcoral')
+    axes[1,0].bar(x_pos + width/2, df_comparativa['sSFR_Medio_Pasivas'], 
+                 width, label='Pasivas', alpha=0.7, color='lightseagreen')
+    axes[1,0].set_title('sSFR Medio por Población y Método')
+    axes[1,0].set_ylabel('log sSFR Medio [año⁻¹]')
+    axes[1,0].set_xticks(x_pos)
+    axes[1,0].set_xticklabels(metodos, rotation=45)
+    axes[1,0].legend()
+    
+    # 4. Matriz de concordancia entre métodos
+    matriz_concordancia = calcular_matriz_concordancia(poblaciones)
+    
+    # Heatmap de concordancia
+    im = axes[1,1].imshow(matriz_concordancia, cmap='YlOrRd', aspect='auto', 
+                         vmin=0, vmax=100)
+    axes[1,1].set_title('Concordancia entre Métodos (% de acuerdo)')
+    axes[1,1].set_xticks(np.arange(len(metodos)))
+    axes[1,1].set_yticks(np.arange(len(metodos)))
+    axes[1,1].set_xticklabels(metodos, rotation=45)
+    axes[1,1].set_yticklabels(metodos)
+    
+    # Añadir valores numéricos en la matriz
+    for i in range(len(metodos)):
+        for j in range(len(metodos)):
+            axes[1,1].text(j, i, f'{matriz_concordancia[i,j]:.1f}%',
+                          ha='center', va='center', color='black', fontsize=8)
+    
+    # Barra de color para el heatmap
+    plt.colorbar(im, ax=axes[1,1], label='% de Concordancia')
+    
+    plt.tight_layout()
+    plt.savefig(ruta_guardado, dpi=150, bbox_inches='tight')
+    plt.close()
+    
+    print(f"Visualización comparativa guardada: '{ruta_guardado}'")
+    
+    return fig
+```
+
+#### Calculamos la matriz de concordancia entre los métodos
+
+Calcularemos la matriz de concordancia entre diferentes definiciones de poblaciones. Vamos a cuantificar cuán similares son las clasificaciones de diferentes métodos.
+
+- Retorna: Matriz numpy con porcentajes de concordancia entre métodos
+
+```{python}
+#| tags: []
+def calcular_matriz_concordancia(poblaciones):
+
+    metodos = list(poblaciones['definiciones'].keys())
+    n_metodos = len(metodos)
+    matriz = np.zeros((n_metodos, n_metodos))
+    
+    # Calcular concordancia por pares de métodos
+    for i, metodo_i in enumerate(metodos):
+        for j, metodo_j in enumerate(metodos):
+            definicion_i = poblaciones['definiciones'][metodo_i]
+            definicion_j = poblaciones['definiciones'][metodo_j]
+            
+            # Porcentaje de acuerdo (misma clasificación)
+            acuerdo = np.mean(definicion_i == definicion_j) * 100
+            matriz[i, j] = acuerdo
+    
+    return matriz  # Matriz simétrica de concordancia
+```
+
+#### Definimos la población final
+
+Seleccionamos la definición final de poblaciones basada en criterios específicos. Esto tiene el propósito de establecer una definición robusta para análisis posteriores.
+
+- Retorna: Diccionario con la población final seleccionada y sus estadísticas
+
+```{python}
+#| tags: []
+def definir_poblacion_final(poblaciones, metodo_preferido='Consenso (Mayoría)'):
+    
+    print(f"Definiendo población final usando: {metodo_preferido}")
+    
+    # Verificar que el método preferido esté disponible
+    if metodo_preferido not in poblaciones['definiciones']:
+        print(f"Método {metodo_preferido} no disponible. Usando primer método disponible.")
+        metodo_preferido = list(poblaciones['definiciones'].keys())[0]
+    
+    # Obtener la población final según el método seleccionado
+    poblacion_final = poblaciones['definiciones'][metodo_preferido]
+    
+    # Calcular estadísticas de la población final
+    n_activas = np.sum(poblacion_final == 1)
+    n_pasivas = np.sum(poblacion_final == 0)
+    total = len(poblacion_final)
+    
+    print(f"Población final definida:")
+    print(f"  Galaxias activas: {n_activas:,} ({n_activas/total*100:.1f}%)")
+    print(f"  Galaxias pasivas: {n_pasivas:,} ({n_pasivas/total*100:.1f}%)")
+    
+    return {
+        'poblacion_final': poblacion_final,    # Array con clasificación final
+        'metodo_utilizado': metodo_preferido,  # Nombre del método seleccionado
+        'estadisticas': {                      # Estadísticas de la población final
+            'n_activas': n_activas,
+            'n_pasivas': n_pasivas,
+            'fraccion_activas': n_activas/total,
+            'fraccion_pasivas': n_pasivas/total
+        }
+    }
+```
+
+#### Ejecución
+
+Esta celda orquesta todo el proceso de definición integrada de poblaciones. Coordinaremos desde la integración hasta la selección final de poblaciones.
+
+- Retorna: Diccionario completo con todos los resultados del análisis de poblaciones
+
+```{python}
+#| tags: []
+def ejecutar_definicion_poblaciones_completa(datos, resultados_clustering, 
+                                           resultados_clasificacion, sSFR_quenching):
+
+    try:
+        # 1. INTEGRAR resultados de todos los métodos disponibles
+        poblaciones = integrar_resultados_poblaciones(
+            datos, resultados_clustering, resultados_clasificacion, sSFR_quenching
+        )
+        
+        # 2. ANÁLISIS COMPARATIVO de todas las definiciones
+        resultados_comparativa = analizar_comparativa_poblaciones(
+            poblaciones, datos, sSFR_quenching
+        )
+        
+        # 3. VISUALIZACIÓN COMPARATIVA - SOLO si hay múltiples métodos para comparar
+        if len(poblaciones['definiciones']) > 1:
+            ruta_comparativa = '/home/tnguser/Comparativa_Poblaciones.png'
+            fig_comparativa = visualizar_comparativa_poblaciones(
+                poblaciones, resultados_comparativa, ruta_comparativa
+            )
+            print(f"Gráfico comparativo guardado en: {ruta_comparativa}")
+        else:
+            fig_comparativa = None
+            print("No hay suficientes métodos para generar gráfico comparativo")
+        
+        # 4. DEFINIR POBLACIÓN FINAL
+        # Elegir el método preferido basado en disponibilidad
+        metodos_disponibles = list(poblaciones['definiciones'].keys())
+        metodo_preferido = 'Consenso (Mayoría)' if 'Consenso (Mayoría)' in metodos_disponibles else metodos_disponibles[0]
+        
+        poblacion_final = definir_poblacion_final(poblaciones, metodo_preferido)
+        
+        # 5. RESUMEN EJECUTIVO final
+        print("\n" + "="*60)
+        print("RESUMEN EJECUTIVO - DEFINICIÓN DE POBLACIONES")
+        print("="*60)
+        
+        df_comparativa = resultados_comparativa['dataframe']
+        print("\nComparativa de métodos:")
+        print(df_comparativa[['Método', '%_Activas', '%_Pasivas']].to_string(index=False))
+        
+        print(f"\nMétodo seleccionado para población final: {poblacion_final['metodo_utilizado']}")
+        print(f"Fracción de galaxias activas: {poblacion_final['estadisticas']['fraccion_activas']:.3f}")
+        print(f"Fracción de galaxias pasivas: {poblacion_final['estadisticas']['fraccion_pasivas']:.3f}")
+        
+        return {
+            'poblaciones': poblaciones,                              # Todas las definiciones
+            'resultados_comparativa': resultados_comparativa,        # Análisis comparativo
+            'poblacion_final': poblacion_final,                      # Población final seleccionada
+            'figura_comparativa': fig_comparativa                    # Figura de comparativa
+        }
+        
+    except Exception as e:
+        print(f"Error en la definición de poblaciones: {e}")
+        import traceback
+        traceback.print_exc()
+        
+        print("Usando definición clásica como fallback...")
+        
+        # FALLBACK: Usar definición clásica si falla el análisis integrado
+        mask_valido = datos['sSFR'] > 0
+        poblacion_clasica = (datos['sSFR'][mask_valido] > sSFR_quenching).astype(int)
+        
+        # Crear estructura básica de poblaciones para el fallback
+        poblaciones_fallback = {
+            'mask_valido': mask_valido,
+            'definiciones': {'Clásico (sSFR)': poblacion_clasica}
+        }
+        
+        # Análisis del fallback
+        resultados_comparativa_fallback = analizar_comparativa_poblaciones(
+            poblaciones_fallback, datos, sSFR_quenching
+        )
+        
+        return {
+            'poblaciones': poblaciones_fallback,
+            'resultados_comparativa': resultados_comparativa_fallback,
+            'poblacion_final': {
+                'poblacion_final': poblacion_clasica,
+                'metodo_utilizado': 'Clásico (sSFR) - Fallback',
+                'estadisticas': {
+                    'n_activas': np.sum(poblacion_clasica == 1),
+                    'n_pasivas': np.sum(poblacion_clasica == 0),
+                    'fraccion_activas': np.mean(poblacion_clasica == 1),
+                    'fraccion_pasivas': np.mean(poblacion_clasica == 0)
+                }
+            },
+            'figura_comparativa': None
+        }
+```
+
+```{python}
+#| tags: []
+# Ejecutar la definición integrada de poblaciones
+try:
+    print("Iniciando definición integrada de poblaciones galácticas...")
+    
+    # Verificar explícitamente qué resultados están disponibles
+    clustering_disponible = 'resultados_clustering' in globals() and resultados_clustering is not None
+    clasificacion_disponible = 'resultados_clasificacion' in globals() and resultados_clasificacion is not None
+    
+    print(f"Resultados disponibles:")
+    print(f"   - Clustering: {clustering_disponible}")
+    print(f"   - Clasificación: {clasificacion_disponible}")
+    
+    if clustering_disponible:
+        print(f"   Estructura de clustering: {list(resultados_clustering.keys()) if hasattr(resultados_clustering, 'keys') else 'No disponible'}")
+    
+    if clasificacion_disponible:
+        print(f"   Estructura de clasificación: {list(resultados_clasificacion.keys()) if hasattr(resultados_clasificacion, 'keys') else 'No disponible'}")
+    
+    # Ejecutar con los resultados disponibles
+    resultados_poblaciones = ejecutar_definicion_poblaciones_completa(
+        datos, 
+        resultados_clustering if clustering_disponible else None,
+        resultados_clasificacion if clasificacion_disponible else None, 
+        sSFR_quenching
+    )
+    
+    # Verificar si se generó el gráfico
+    if resultados_poblaciones.get('figura_comparativa') is not None:
+        print("Definición de poblaciones completada exitosamente")
+        print("Se han integrado múltiples métodos de clustering y clasificación")
+        print("Gráficos comparativos generados y guardados")
+    else:
+        print("Definición de poblaciones completada (solo método clásico)")
+        print("Ejecuta las secciones 6 y 7 primero para obtener más métodos")
+        
+except Exception as e:
+    print(f"Error en la definición de poblaciones: {e}")
+    import traceback
+    traceback.print_exc()
+```
+
+#### Output
+
+Aquí obtendremos:
+
+- Clasificación de los modelos supervisados
+
+| Método | Activas (%) | Pasivas (%) |
+|:------|:-----:|:-----:|
+|   Clásico (sSFR)  |  93.858021  | 6.141979 |
+|   Clustering (K-means)  |  31.219767  | 68.780233 |
+|   Clustering (GMM)  |  75.011113  | 24.988887 |
+|   Clustering (KNN)  |  30.558243  | 69.441757 |
+|   Clustering (Jerárquico)  |  38.852138  | 61.147862 |
+|   Clustering (DBSCAN)  |  31.219767  | 68.780233 |
+|   Clasificación (Random Forest)  |  93.858021  | 6.141979 |
+|   Clasificación (Extra Trees)  |  94.584913 | 5.415087 |
+|   Clasificación (LDA)  |  94.441103  | 5.558897 |
+|   **Consenso (Mayoría)**  |  81.864296  | 18.135704 |
+
+
+![Comparativa_Poblaciones.png](Comparativa_Poblaciones.png)
+
+### 10. Análisis de Umbrales Críticos y Mecanismos Específicos
+
+#### Calculamos las métricas del entorno y calculamos la densidad local
+
+Calcularemos las métricas de entorno basadas en la densidad local de galaxias, con lo que cuantificaremos el ambiente de cada galaxia para analizar quenching por entorno. Además calcularemos la densidad local basada en frecuencia de un group_idde forma que estimaremos cuán agrupadas están las galaxias en un grupo.
+
+- Retorna: Datos enriquecidos con métricas de densidad local
+- Retorna: Array con densidad local para cada galaxia
+
+```{python}
+#| tags: []
+def calcular_metricas_entorno(datos):
+
+    def calcular_densidad_local(group_ids):
+
+        unique_groups, counts = np.unique(group_ids, return_counts=True)
+        group_density = np.zeros_like(group_ids, dtype=float)
+        for i, gid in enumerate(group_ids):
+            mask_grupo = unique_groups == gid
+            if np.any(mask_grupo):
+                group_density[i] = counts[mask_grupo][0]                                             # Número de galaxias en el mismo grupo
+            else:
+                group_density[i] = 1                                                                 # Grupo único (galaxia aislada)
+        return group_density
+
+    # Calcular densidad local usando la función interna
+    datos['densidad_local'] = calcular_densidad_local(datos['group_id'])
+    
+    # Transformación logarítmica para mejor comportamiento estadístico (+1 para evitar log(0))
+    datos['log_densidad'] = np.log10(datos['densidad_local'] + 1)
+
+    print(f"   - Densidad local: {np.min(datos['densidad_local']):.0f} a {np.max(datos['densidad_local']):.0f} galaxias/grupo")
+    print(f"   - log Densidad: {np.min(datos['log_densidad']):.2f} a {np.max(datos['log_densidad']):.2f}")
+
+    return datos  # Datos enriquecidos con métricas de entorno
+```
+
+#### Identificamos los umbrales óptimos
+
+Indentificaremos los umbrales críticos que maximizan la separación entre poblaciones. Esto es encontrar valores de corte óptimos para masa, halo y densidad que mejor predicen quenching. A la par, encontraremos el umbral que maximiza la exactitud de la clasificación buscando sistemáticamente el mejor punto de corte para una variable.
+
+- Retorna: Diccionario con umbrales óptimos y sus scores de precisión
+- Retorna: (mejor_umbral, mejor_score)
+
+```{python}
+#| tags: []
+def identificar_umbrales_optimos(datos, sSFR_quenching):
+
+    from sklearn.metrics import accuracy_score
+    
+    # Función interna para encontrar umbral óptimo en una variable continua
+    def encontrar_umbral_optimo(x, y, n_puntos=100):
+
+        # Usar percentiles para evitar valores extremos en los extremos de la distribución
+        umbrales = np.linspace(np.percentile(x, 5), np.percentile(x, 95), n_puntos)
+        mejor_score = 0
+        mejor_umbral = 0
+
+        # Probar todos los umbrales posibles
+        for umbral in umbrales:
+            predicciones = (x > umbral).astype(int)       # Clasificación binaria simple
+            score = accuracy_score(y, predicciones)       # Exactitud de la clasificación
+            if score > mejor_score:
+                mejor_score = score
+                mejor_umbral = umbral
+
+        return mejor_umbral, mejor_score
+
+    # Variable objetivo: 1 para pasivas, 0 para activas (inverso del criterio clásico)
+    y_pasivas = (datos['sSFR'] <= sSFR_quenching).astype(int)
+
+    # 1. UMBRAL PARA MASA ESTELAR - ¿A partir de qué masa las galaxias tienden a apagarse?
+    umbral_masa, score_masa = encontrar_umbral_optimo(
+        np.log10(datos['mass_stars']), y_pasivas
+    )
+
+    # 2. UMBRAL PARA MASA DE HALO - ¿Halos masivos promueven quenching?
+    umbral_halo, score_halo = encontrar_umbral_optimo(
+        np.log10(datos['halo_mass']), y_pasivas
+    )
+
+    # 3. UMBRAL PARA DENSIDAD LOCAL - ¿El entorno denso causa quenching?
+    umbral_densidad, score_densidad = encontrar_umbral_optimo(
+        datos['log_densidad'], y_pasivas
+    )
+
+    print(f"Masa estelar: 10^{umbral_masa:.2f} M☉ (precisión: {score_masa:.3f})")
+    print(f"Masa de halo: 10^{umbral_halo:.2f} M☉ (precisión: {score_halo:.3f})")
+    print(f"Densidad local: 10^{umbral_densidad:.2f} galaxias/grupo (precisión: {score_densidad:.3f})")
+
+    return {
+        'umbral_masa': umbral_masa,           # Umbral óptimo en log(masa_estelar)
+        'umbral_halo': umbral_halo,           # Umbral óptimo en log(masa_halo)
+        'umbral_densidad': umbral_densidad,   # Umbral óptimo en log(densidad)
+        'score_masa': score_masa,             # Precisión del umbral de masa
+        'score_halo': score_halo,             # Precisión del umbral de halo
+        'score_densidad': score_densidad      # Precisión del umbral de densidad
+    }
+```
+
+#### Clasificamos los mecanismos de quenching
+
+Clasifica las galaxias pasivas según el mecanismo de quenching dominante. Asignaremos cada galaxia pasiva a una categoría específica de mecanismo de apagado.
+- Retorna: Diccionario con máscaras y estadísticas de cada mecanismo
+
+```{python}
+#| tags: []
+def clasificar_mecanismos_quenching(datos, umbrales, sSFR_quenching, resultados_poblaciones=None):
+    # Identificar galaxias pasivas según el criterio clásico
+    es_pasiva = datos['sSFR'] <= sSFR_quenching
+
+    # Mecanismo 1: Quenching por masa (galaxias masivas)
+    mecanismo_masa = (np.log10(datos['mass_stars']) > umbrales['umbral_masa']) & es_pasiva
+
+    # Mecanismo 2: Quenching por halo (halos masivos, excluyendo masa estelar)
+    mecanismo_halo = (np.log10(datos['halo_mass']) > umbrales['umbral_halo']) & es_pasiva & ~mecanismo_masa
+
+    # Mecanismo 3: Quenching por entorno (alta densidad, excluyendo masa y halo)
+    mecanismo_entorno = (datos['log_densidad'] > umbrales['umbral_densidad']) & es_pasiva & ~mecanismo_masa & ~mecanismo_halo
+
+    # Mecanismo 4: Quenching por clustering DBSCAN (si está disponible)
+    mecanismo_dbscan = np.zeros_like(es_pasiva, dtype=bool)
+    if resultados_poblaciones and 'poblaciones' in resultados_poblaciones:
+        definiciones = resultados_poblaciones['poblaciones'].get('definiciones', {})
+        if 'Clustering (DBSCAN)' in definiciones:
+            # Para usar DBSCAN, necesitamos mapear las etiquetas a la máscara completa
+            mask_valido = datos['sSFR'] > 0  # Máscara base usada en clustering
+            dbscan_labels = definiciones['Clustering (DBSCAN)']
+            # DBSCAN ya debería estar convertido a binario (0=pasiva, 1=activa)
+            # Buscamos galaxias que DBSCAN clasificó como pasivas
+            dbscan_pasivas_mask = np.zeros_like(es_pasiva, dtype=bool)
+            dbscan_pasivas_mask[mask_valido] = (dbscan_labels == 0)
+            mecanismo_dbscan = dbscan_pasivas_mask & es_pasiva & ~mecanismo_masa & ~mecanismo_halo & ~mecanismo_entorno
+            print(f"   - Mecanismo DBSCAN identificado: {np.sum(mecanismo_dbscan)} galaxias")
+
+    # Mecanismo 5: Otros (quenching no explicado por los anteriores)
+    mecanismo_otro = es_pasiva & ~mecanismo_masa & ~mecanismo_halo & ~mecanismo_entorno & ~mecanismo_dbscan
+
+    # Estadísticas de cada mecanismo
+    n_pasivas = np.sum(es_pasiva)
+    conteos = {
+        'por_masa': np.sum(mecanismo_masa),
+        'por_halo': np.sum(mecanismo_halo),
+        'por_entorno': np.sum(mecanismo_entorno),
+        'por_dbscan': np.sum(mecanismo_dbscan),
+        'otros': np.sum(mecanismo_otro)
+    }
+
+    print(f"Quenching por masa: {conteos['por_masa']:,} galaxias ({conteos['por_masa']/n_pasivas*100:.1f}%)")
+    print(f"Quenching por halo: {conteos['por_halo']:,} galaxias ({conteos['por_halo']/n_pasivas*100:.1f}%)")
+    print(f"Quenching por entorno: {conteos['por_entorno']:,} galaxias ({conteos['por_entorno']/n_pasivas*100:.1f}%)")
+    if conteos['por_dbscan'] > 0:
+        print(f"Quenching por DBSCAN: {conteos['por_dbscan']:,} galaxias ({conteos['por_dbscan']/n_pasivas*100:.1f}%)")
+    print(f"Quenching por otros: {conteos['otros']:,} galaxias ({conteos['otros']/n_pasivas*100:.1f}%)")
+
+    return {
+        'mecanismo_masa': mecanismo_masa,
+        'mecanismo_halo': mecanismo_halo,
+        'mecanismo_entorno': mecanismo_entorno,
+        'mecanismo_dbscan': mecanismo_dbscan,
+        'mecanismo_otro': mecanismo_otro,
+        'conteos': conteos,
+        'n_pasivas': n_pasivas
+    }
+```
+
+#### Visualizamos los mecanismos
+
+Queremos crear una visualización de los mecanismos de quenching identificados. Mostraremos gráficamente cómo se distribuyen los diferentes mecanismos en el espacio de parámetros.
+
+- Retorna: Figura de matplotlib con los 4 subplots de mecanismos
+
+```{python}
+#| tags: []
+def visualizar_mecanismos_quenching(datos, umbrales, mecanismos, ruta_guardado):
+    import matplotlib.pyplot as plt
+
+    # Configurar figura 2x3 para los 5 mecanismos (añadimos DBSCAN)
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    axes = axes.ravel()
+
+    # Obtener máscara base de galaxias pasivas
+    es_pasiva = datos['sSFR'] <= sSFR_quenching
+    
+    # Función segura para log(sSFR) que maneja valores cero
+    def safe_log_sSFR(sSFR_array):
+        with np.errstate(divide='ignore', invalid='ignore'):
+            log_values = np.log10(sSFR_array)
+            log_values[~np.isfinite(log_values)] = -20
+        return log_values
+
+    # Extraer valores de umbrales para evitar backslashes en f-strings
+    umbral_masa_val = umbrales['umbral_masa']
+    umbral_halo_val = umbrales['umbral_halo']
+    umbral_densidad_val = umbrales['umbral_densidad']
+
+    # --- Subplot 1: Mecanismo por masa ---
+    ax = axes[0]
+    ax.scatter(np.log10(datos['mass_stars'][mecanismos['mecanismo_masa']]), 
+               safe_log_sSFR(datos['sSFR'][mecanismos['mecanismo_masa']]), 
+               alpha=0.7, s=20, color='red', label='Por masa')
+    ax.scatter(np.log10(datos['mass_stars'][~mecanismos['mecanismo_masa'] & es_pasiva]), 
+               safe_log_sSFR(datos['sSFR'][~mecanismos['mecanismo_masa'] & es_pasiva]), 
+               alpha=0.3, s=10, color='gray', label='Otros mecanismos')
+    ax.axvline(x=umbral_masa_val, color='red', linestyle='--', 
+               label=f'Umbral: 10^{umbral_masa_val:.2f} M☉')
+    ax.set_xlabel('log Masa Estelar [M☉]')
+    ax.set_ylabel('log sSFR [año⁻¹]')
+    ax.set_title('Quenching por Masa Estelar')
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+
+    # --- Subplot 2: Mecanismo por halo ---
+    ax = axes[1]
+    ax.scatter(np.log10(datos['halo_mass'][mecanismos['mecanismo_halo']]), 
+               safe_log_sSFR(datos['sSFR'][mecanismos['mecanismo_halo']]), 
+               alpha=0.7, s=20, color='blue', label='Por halo')
+    ax.scatter(np.log10(datos['halo_mass'][~mecanismos['mecanismo_halo'] & es_pasiva]), 
+               safe_log_sSFR(datos['sSFR'][~mecanismos['mecanismo_halo'] & es_pasiva]), 
+               alpha=0.3, s=10, color='gray', label='Otros mecanismos')
+    ax.axvline(x=umbral_halo_val, color='blue', linestyle='--', 
+               label=f'Umbral: 10^{umbral_halo_val:.2f} M☉')
+    ax.set_xlabel('log Masa Halo [M☉]')
+    ax.set_ylabel('log sSFR [año⁻¹]')
+    ax.set_title('Quenching por Masa de Halo')
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+
+    # --- Subplot 3: Mecanismo por entorno ---
+    ax = axes[2]
+    ax.scatter(datos['log_densidad'][mecanismos['mecanismo_entorno']], 
+               safe_log_sSFR(datos['sSFR'][mecanismos['mecanismo_entorno']]), 
+               alpha=0.7, s=20, color='green', label='Por entorno')
+    ax.scatter(datos['log_densidad'][~mecanismos['mecanismo_entorno'] & es_pasiva], 
+               safe_log_sSFR(datos['sSFR'][~mecanismos['mecanismo_entorno'] & es_pasiva]), 
+               alpha=0.3, s=10, color='gray', label='Otros mecanismos')
+    ax.axvline(x=umbral_densidad_val, color='green', linestyle='--', 
+               label=f'Umbral: 10^{umbral_densidad_val:.2f}')
+    ax.set_xlabel('log Densidad Local [galaxias/grupo]')
+    ax.set_ylabel('log sSFR [año⁻¹]')
+    ax.set_title('Quenching por Entorno')
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+
+    # --- Subplot 4: Mecanismo por DBSCAN ---
+    ax = axes[3]
+    if np.sum(mecanismos['mecanismo_dbscan']) > 0:
+        ax.scatter(np.log10(datos['mass_stars'][mecanismos['mecanismo_dbscan']]), 
+                   safe_log_sSFR(datos['sSFR'][mecanismos['mecanismo_dbscan']]), 
+                   alpha=0.7, s=20, color='purple', label='Por DBSCAN')
+        ax.scatter(np.log10(datos['mass_stars'][~mecanismos['mecanismo_dbscan'] & es_pasiva]), 
+                   safe_log_sSFR(datos['sSFR'][~mecanismos['mecanismo_dbscan'] & es_pasiva]), 
+                   alpha=0.3, s=10, color='gray', label='Otros mecanismos')
+        ax.set_xlabel('log Masa Estelar [M☉]')
+        ax.set_ylabel('log sSFR [año⁻¹]')
+        ax.set_title('Quenching por DBSCAN')
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+    else:
+        ax.text(0.5, 0.5, 'DBSCAN no identificó\nmecanismos adicionales', 
+                ha='center', va='center', transform=ax.transAxes, fontsize=12)
+        ax.set_title('Quenching por DBSCAN')
+        ax.set_xlabel('log Masa Estelar [M☉]')
+        ax.set_ylabel('log sSFR [año⁻¹]')
+
+    # --- Subplot 5: Resumen de mecanismos (gráfico de torta) ---
+    ax = axes[4]
+    # Filtrar mecanismos que tengan galaxias
+    mecanismos_activos = []
+    counts_activos = []
+    colors_activos = []
+    
+    mecanismos_info = [
+        ('Por Masa', mecanismos['conteos']['por_masa'], 'red'),
+        ('Por Halo', mecanismos['conteos']['por_halo'], 'blue'),
+        ('Por Entorno', mecanismos['conteos']['por_entorno'], 'green'),
+        ('Por DBSCAN', mecanismos['conteos']['por_dbscan'], 'purple'),
+        ('Otros', mecanismos['conteos']['otros'], 'gray')
+    ]
+    
+    for nombre, count, color in mecanismos_info:
+        if count > 0:
+            mecanismos_activos.append(nombre)
+            counts_activos.append(count)
+            colors_activos.append(color)
+
+    if counts_activos:
+        ax.pie(counts_activos, labels=mecanismos_activos, colors=colors_activos, 
+               autopct='%1.1f%%', startangle=90)
+        ax.set_title('Distribución de Mecanismos de Quenching')
+    else:
+        ax.text(0.5, 0.5, 'No se identificaron\nmecanismos', 
+                ha='center', va='center', transform=ax.transAxes, fontsize=12)
+        ax.set_title('Distribución de Mecanismos')
+
+    # --- Subplot 6: Vacío o información adicional ---
+    axes[5].axis('off')
+
+    # Ajustes finales y guardado
+    plt.tight_layout()
+    plt.savefig(ruta_guardado, dpi=150, bbox_inches='tight')
+    plt.close()
+
+    print(f"Visualización guardada: '{ruta_guardado}'")
+
+    return fig
+```
+
+#### Analizamos la supervivencia de los mecanismos
+
+Aquí vamoa a analizar la robustez y distribución de los mecanismos de quenching identificados. Esto tiene el propósito de evaluar cuán dominante es cada mecanismo y qué fracción queda sin explicar.
+
+- Retorna: Diccionario con análisis de supervivencia y porcentajes
+
+```{python}
+def analizar_supervivencia_mecanismos(mecanismos):
+
+    total_pasivas = mecanismos['n_pasivas']
+    conteos = mecanismos['conteos']
+
+    # Calcular porcentajes de cada mecanismo
+    porcentajes = {key: (value / total_pasivas * 100) for key, value in conteos.items()}
+
+    # Identificar mecanismo dominante (el que explica más galaxias pasivas)
+    mecanismo_dominante = max(conteos, key=conteos.get)
+    porcentaje_dominante = porcentajes[mecanismo_dominante]
+
+    print(f"Mecanismo dominante: {mecanismo_dominante} ({porcentaje_dominante:.1f}%)")
+    print(f"Galaxias no explicadas: {conteos['otros']} ({porcentajes['otros']:.1f}%)")
+
+    # Evaluar robustez de la clasificación - qué porcentaje está explicado
+    total_explicado = total_pasivas - conteos['otros']
+    porcentaje_explicado = (total_explicado / total_pasivas) * 100
+
+    print(f"   - Porcentaje explicado: {porcentaje_explicado:.1f}%")
+
+    return {
+        'mecanismo_dominante': mecanismo_dominante,    # Nombre del mecanismo más común
+        'porcentaje_dominante': porcentaje_dominante,  # Porcentaje del mecanismo dominante
+        'porcentaje_explicado': porcentaje_explicado,  # Porcentaje total explicado
+        'porcentajes': porcentajes                     # Porcentajes de todos los mecanismos
+    }
+```
+
+#### Ejecutamos lo anterior
+
+Con esto orquestaremos el análisis completo de mecanismos de quenching. Coordinaremos todos los pasos del análisis de umbrales críticos y mecanismos específicos.
+
+- Retorna: Diccionario con todos los resultados del análisis de mecanismos
+
+```{python}
+def ejecutar_analisis_mecanismos_completo(datos, sSFR_quenching, ruta_visualizacion, resultados_poblaciones=None):
+    resultados = {}
+
+    # 1. CALCULAR MÉTRICAS DE ENTORNO
+    datos = calcular_metricas_entorno(datos)
+    resultados['datos_con_entorno'] = datos
+
+    # 2. IDENTIFICAR UMBRALES CRÍTICOS óptimos
+    resultados['umbrales'] = identificar_umbrales_optimos(datos, sSFR_quenching)
+
+    # 3. CLASIFICAR por mecanismos de quenching (incluyendo DBSCAN si está disponible)
+    resultados['mecanismos'] = clasificar_mecanismos_quenching(
+        datos, resultados['umbrales'], sSFR_quenching, resultados_poblaciones
+    )
+
+    # 4. VISUALIZAR mecanismos identificados
+    resultados['visualizacion'] = visualizar_mecanismos_quenching(
+        datos, resultados['umbrales'], resultados['mecanismos'], ruta_visualizacion
+    )
+
+    # 5. ANALIZAR SUPERVIVENCIA y robustez de los mecanismos
+    resultados['analisis_supervivencia'] = analizar_supervivencia_mecanismos(resultados['mecanismos'])
+
+    return resultados
+
+# EJECUCIÓN PRINCIPAL DEL ANÁLISIS DE MECANISMOS
+ruta_mecanismos = '/home/tnguser/MQ.png'
+resultados_mecanismos = ejecutar_analisis_mecanismos_completo(
+    datos, sSFR_quenching, ruta_mecanismos, resultados_poblaciones
+)
+```
+
+#### Interpretación de los resultados y análisis
+
+Los diversos tipos de quenching explican diversas formas en los que las estrellas dejan de formar estrellas tan activamente:
+
+- Quenching por masa: Galaxias masivas que apagan su formación estelar
+
+- Quenching por halo: Halos masivos que previenen el enfriamiento de gas
+
+- Quenching por entorno: Efectos ambientales en cúmulos y grupos
+
+- Otros: Mecanismos no capturados o quenching temprano
+
+#### Output
+
+|  |  |  |
+|:------|:-----:|
+|   Densidad local:  |  1 a 730 galaxias/grupo  |
+|   log Densidad:  |  0.30 a 2.86  |
+|   Mecanismo dominante:  |  por_entorno (64.7%)  |
+
+![MQ.png](MQ.png)
+
+### 11. Conclusiones
+
+El análisis de la simulación IllustrisTNG revela una distribución compleja de galaxias activas y pasivas en el universo local (z=0), donde el **quenching por entorno** emerge como el mecanismo dominante, explicando aproximadamente 65% de las galaxias pasivas. Este hallazgo concuerda notablemente con la literatura científica, particularmente con el trabajo seminal de Peng et al. (2010).
+
+#### Concordancia con Peng et al. (2010)
+
+##### Environment Quenching Domina a Bajo Redshift
+- Nuestros resultados validan directamente la conclusión principal de Peng et al.: el quenching ambiental es el mecanismo preponderante en el universo local (z=0).
+- La densidad local muestra la mayor precisión predictiva (81%) para identificar galaxias pasivas.
+- Este efecto se manifiesta claramente en **grupos y cúmulos** donde las interacciones ambientales suprimen la formación estelar.
+
+##### Mecanismos Identificados y su Relevancia
+
+- 1. **Quenching por Entorno (64.7%)** - Dominante.
+    - Efectos ambientales en regiones densas.
+    - Probablemente incluye 'desprendimiento' de gas y efectos de hacinamiento.
+- 2. **Quenching por Masa (10.7%)** - Secundario
+    - Relacionado con procesos internos de galaxias masivas (por ejemplo SMBH).
+    - Posiblemente incluye retroalimentación de AGN.
+- 3. **Otros Mecanismos (24.6%)** - Sin explicación clara
+    - Sugiere mecanismos adicionales no capturados en este análisis.
+
+#### Implicaciones Teóricas
+
+##### Bimodalidad Débilmente Manifestada
+
+La distribución de sSFR muestra **estructura unimodal con asimetría**. Esto sugiere una **transición más gradual entre poblaciones** que una separación dicotómica marcada. Los métodos de clustering (Silhouette ~0.35) confirman esta separación moderada entre poblaciones.
+
+##### Robustez de los Métodos
+
+Los algoritmos de consenso integrando múltiples enfoques proporcionan la clasificación más confiable. Técnicas de machine learning (Random Forest, clustering) validan los criterios clásicos basados en sSFR. **La concordancia entre métodos refuerza la solidez de las conclusiones**.
+
+#### Conclusiones Sintéticas
+El análisis corrobora que el entorno es el principal motor del quenching galáctico en el universo contemporáneo, respaldando el paradigma establecido por Peng et al. La simulación IllustrisTNG reproduce satisfactoriamente este comportamiento, aunque revela una transición más continua entre poblaciones de lo que tradicionalmente se supone en el esquema bimodal clásico. 
+
+
+{{< video https://youtu.be/O674AZ_UKZk?si=1dmwzR_h64GKLSwD >}}

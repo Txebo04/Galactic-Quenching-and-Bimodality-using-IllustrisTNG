@@ -1,0 +1,75 @@
+/* ===== Fondo general ===== */
+body {
+  background-image: url("jaibac.jpg"); /* pon aquí tu imagen */
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Capa blanca para mantener legibilidad */
+main.content {
+  background: rgba(255, 255, 255, 1);
+  padding: 2rem;
+  border-radius: 12px;
+  box-shadow: 0 0 15px rgba(0,0,0,0.15);
+}
+
+/* -------------------------------------------------------
+   TIPOGRAFÍA GENERAL (ideal para proyección)
+   ------------------------------------------------------- */
+html, body {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 20px;           /* Tamaño más grande para proyectar */
+  line-height: 1.6;          /* Mejor lectura a distancia */
+  color: #222;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+/* Títulos claros y de alto contraste */
+h1, h2, h3, h4, h5 {
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #111;
+}
+
+
+/* ===== Navegación del TOC ===== */
+#toc {
+  background:rgba(255,255,255,0.85);
+  border-radius: 12px;
+  padding: 1rem;
+}
+
+/* ===== Bloques de código ===== */
+pre, code {
+  border-radius: 10px !important;
+}
+
+/* Mejor indicador para bloques retraídos */
+.quarto-code-tools-toggle {
+  font-weight: bold;
+  color: #0366d6;
+}
+
+/* ===== Fondo y marco del TOC sin depender de #toc ===== */
+.sidebar, 
+.sidebar-navigation,
+.nav-sidebar,
+.quarto-sidebar-toc {
+  background-color: #ffffff !important;     /* Fondo sólido */
+  padding: 1.5rem !important;
+  border-radius: 12px !important;
+  border: 1px solid #ddd !important;        /* Marco gris claro */
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1) !important;
+}
+
+/* Estilo de los enlaces del TOC */
+.sidebar a, 
+.sidebar-navigation a,
+.nav-sidebar a,
+.quarto-sidebar-toc a {
+  color: #0366d6 !important;
+  font-weight: 500 !important;
+}
+
